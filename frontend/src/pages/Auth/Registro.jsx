@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import { AuthAPI } from "../../api";
 
@@ -7,7 +6,6 @@ import "./Auth.css";
 
 function Registro() {
 
-    const navigate = useNavigate();
 
     const [form, setForm] = useState({
         nome: "",
@@ -21,6 +19,7 @@ function Registro() {
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [success, setSuccess] = useState(false);
 
     function handleChange(e) {
         const { name, value, type, checked } = e.target;
@@ -58,9 +57,7 @@ function Registro() {
                 whatsapp_publico: form.whatsapp_publico
             });
 
-            alert("Cadastro realizado com sucesso!");
-
-            navigate("/login");
+            setSuccess(true);
 
         } catch (err) {
 
@@ -94,7 +91,15 @@ function Registro() {
 
                 }
 
-                <form onSubmit={handleSubmit}>
+                {success && (
+                    <div className="success-message">
+                        Cadastro realizado! Enviamos um link de confirmação
+                        para seu e-mail. Abra a mensagem e confirme sua conta
+                        antes de entrar no sistema.
+                    </div>
+                )}
+
+                {!success && <form onSubmit={handleSubmit}>
 
                     <input
                         name="nome"
@@ -138,6 +143,7 @@ function Registro() {
                         placeholder="Senha"
                         value={form.senha}
                         onChange={handleChange}
+                        minLength={8}
                         required
                     />
 
@@ -161,7 +167,7 @@ function Registro() {
 
                     </button>
 
-                </form>
+                </form>}
 
             </div>
 

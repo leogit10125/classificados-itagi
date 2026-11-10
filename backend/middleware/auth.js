@@ -47,7 +47,7 @@ module.exports = async (req, res, next) => {
   // 3. Validação do usuário no Banco de Dados
   try {
     const [users] = await db.query(
-      'SELECT id, nome, email, telefone, role, anuncios_gratuitos_restantes, pacote_anuncios FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, telefone, role, email_verificado, anuncios_gratuitos_restantes, pacote_anuncios FROM usuarios WHERE id = ?',
       [decoded.id]
     );
 

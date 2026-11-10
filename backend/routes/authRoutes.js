@@ -9,15 +9,18 @@ const db = require('../config/db');
 
 // ---------------- CONFIGURAÇÃO DE EMAIL ----------------
 const emailConfigurado = Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+const emailRemetente = process.env.EMAIL_FROM || process.env.EMAIL_USER;
 
 const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+  host: process.env.EMAIL_HOST || 'smtp-relay.brevo.com',
   port: Number(process.env.EMAIL_PORT) || 587,
   secure: false,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS
-  }
+  ...(emailConfigurado ? {
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS
+    }
+  } : {})
 });
 
 // Helper para validar formato de e-mail
@@ -28,114 +31,400 @@ const hashToken = (token) => crypto.createHash('sha256').update(token).digest('h
 
 // ---------------- ROTAS DE AUTENTICAÇÃO ----------------
 
-// 📌 Rota de Registro (Aceita tanto 'nome/senha' quanto 'name/password')
+
+// ---------------- VERIFICAÇÃO DE E-MAIL ----------------
+
+const gerarTokenVerificacao = () => crypto.randomBytes(32).toString('hex');
+
+async function criarTokenVerificacao(conexao, usuarioId, concederCreditos) {
+  const [tokensAnteriores] = await conexao.query(
+    `SELECT conceder_creditos
+     FROM tokens_verificacao_email
+     WHERE usuario_id = ? AND usado_em IS NULL
+     FOR UPDATE`,
+    [usuarioId]
+  );
+
+  const preservarCreditos = tokensAnteriores.some(
+    item => Number(item.conceder_creditos) === 1
+  );
+
+  const deveConcederCreditos = Boolean(concederCreditos || preservarCreditos);
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+
+  await conexao.query(
+    `DELETE FROM tokens_verificacao_email
+     WHERE usuario_id = ? AND usado_em IS NULL`,
+    [usuarioId]
+  );
+
+  await conexao.query(
+    `INSERT INTO tokens_verificacao_email
+     (usuario_id, token_hash, expira_em, conceder_creditos)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR), ?)`,
+    [usuarioId, tokenHash, deveConcederCreditos ? 1 : 0]
+  );
+
+  return token;
+}
+
+async function enviarEmailVerificacao(email, nome, token) {
+  if (!emailConfigurado) {
+    throw new Error('SMTP_BREVO_NAO_CONFIGURADO');
+  }
+
+  const frontendUrl = (
+    process.env.FRONTEND_URL || 'https://www.itagiclassificados.com'
+  ).replace(/\/$/, '');
+
+  const link = `${frontendUrl}/confirmar-email?token=${encodeURIComponent(token)}`;
+
+  const resultadoEnvio = await transporter.sendMail({
+    from: emailRemetente,
+    to: email,
+    subject: 'Confirme seu e-mail - Itagi Classificados',
+    text: `Olá, ${nome}! Confirme seu e-mail acessando: ${link}. Este link expira em 24 horas.`,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
+        <h2>Bem-vindo ao Itagi Classificados!</h2>
+        <p>Olá, ${nome.replace(/[<>&"]/g, '')}.</p>
+        <p>Para confirmar seu endereço de e-mail, clique no botão abaixo:</p>
+        <p>
+          <a href="${link}"
+             style="display:inline-block;padding:12px 22px;background:#f59e0b;color:#111;text-decoration:none;border-radius:6px">
+            Confirmar meu e-mail
+          </a>
+        </p>
+        <p>O link expira em 24 horas. Se você não solicitou este cadastro, ignore esta mensagem.</p>
+      </div>
+    `
+  });
+
+  console.info(
+    `[EMAIL] Confirmação processada pelo SMTP. messageId=${resultadoEnvio.messageId || "indisponível"}; aceitos=${(resultadoEnvio.accepted || []).length}; rejeitados=${(resultadoEnvio.rejected || []).length}`
+  );
+
+  return resultadoEnvio;
+}
+
+// ---------------- CADASTRO ----------------
+
 router.post(['/register', '/registro'], async (req, res) => {
+  let conexao;
+
   try {
-    const nome = req.body.nome || req.body.name;
-    const email = req.body.email;
+    const nome = String(req.body.nome || req.body.name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
     const senha = req.body.senha || req.body.password;
-    const telefone = req.body.telefone || req.body.phone || '';
-    const whatsapp_publico = req.body.whatsapp_publico;
+    const telefone = String(req.body.telefone || req.body.phone || '').trim();
+    const whatsappPublico = req.body.whatsapp_publico === true ? 1 : 0;
 
-    // 1. Validação obrigatória
     if (!nome || !email || !senha) {
-      return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
+      return res.status(400).json({
+        error: 'Nome, email e senha são obrigatórios.'
+      });
     }
 
-    if (senha.length < 6) {
-      return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
+    if (nome.length > 255 || telefone.length > 20) {
+      return res.status(400).json({ error: 'Dados informados excedem o limite permitido.' });
     }
 
-    if (!isEmailValido(email)) {
+    if (typeof senha !== 'string' || senha.length < 8) {
+      return res.status(400).json({
+        error: 'A senha deve ter pelo menos 8 caracteres.'
+      });
+    }
+
+    if (!isEmailValido(email) || email.length > 255) {
       return res.status(400).json({ error: 'Formato de e-mail inválido.' });
     }
 
-    const emailLimpo = email.toLowerCase().trim();
-
-    // 2. Verifica se o e-mail já existe
-    const [existing] = await db.query('SELECT id FROM usuarios WHERE email = ?', [emailLimpo]);
-    if (existing && existing.length > 0) {
-      return res.status(400).json({ error: 'Este e-mail já está cadastrado.' });
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ error: 'Serviço de autenticação indisponível.' });
     }
 
-    // 3. Criptografa a senha
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(senha, salt);
+    const senhaHash = await bcrypt.hash(senha, 12);
 
-    // 4. Insere no banco com 2 anúncios gratuitos e permissão de WhatsApp
-    const [result] = await db.query(
-      `INSERT INTO usuarios 
-       (nome, email, senha, telefone, anuncios_gratuitos_restantes, whatsapp_publico) 
-       VALUES (?, ?, ?, ?, 2, ?)`,
-      [
-        nome.trim(),
-        emailLimpo,
-        hashedPassword,
-        telefone.trim(),
-        whatsapp_publico === true ? 1 : 0
-      ]
+    conexao = await db.getConnection();
+    await conexao.beginTransaction();
+
+    const [existentes] = await conexao.query(
+      'SELECT id FROM usuarios WHERE email = ? FOR UPDATE',
+      [email]
     );
 
-    const userId = result.insertId;
+    if (existentes.length > 0) {
+      await conexao.rollback();
+      return res.status(409).json({
+        error: 'Este e-mail já está cadastrado. Se necessário, solicite o reenvio da confirmação.'
+      });
+    }
 
-    // 5. Gera token JWT completo
-    const token = jwt.sign(
-      { id: userId, email: emailLimpo, nome: nome.trim() },
-      process.env.JWT_SECRET,
-      { expiresIn: '7d' }
+    const [resultado] = await conexao.query(
+      `INSERT INTO usuarios
+       (nome, email, senha, telefone, anuncios_gratuitos_restantes,
+        whatsapp_publico, email_verificado)
+       VALUES (?, ?, ?, ?, 0, ?, 0)`,
+      [nome, email, senhaHash, telefone, whatsappPublico]
     );
 
-    console.log('✅ Usuário registrado com sucesso. ID:', userId);
+    const token = await criarTokenVerificacao(
+      conexao,
+      resultado.insertId,
+      true
+    );
 
-    res.status(201).json({
-      message: 'Usuário criado com sucesso!',
-      token,
-      user: { id: userId, name: nome.trim(), email: emailLimpo }
+    await conexao.commit();
+
+    let emailEnviado = true;
+
+    try {
+      await enviarEmailVerificacao(email, nome, token);
+    } catch (emailError) {
+      emailEnviado = false;
+      console.error('Falha no envio da confirmação de cadastro:', emailError.message);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: emailEnviado
+        ? 'Cadastro criado! Confira seu e-mail para ativar sua conta.'
+        : 'Cadastro criado, mas não foi possível enviar o e-mail. Solicite o reenvio da confirmação.',
+      emailEnviado,
+      emailPendente: true
     });
 
   } catch (error) {
-    console.error('❌ Erro no registro:', error);
-    // 🛡️ Segurança: não expõe detalhes internos de erro do banco
-    res.status(500).json({ error: 'Erro interno ao realizar cadastro.' });
+    if (conexao) {
+      try { await conexao.rollback(); } catch (_) {}
+    }
+
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
+    }
+
+    console.error('Erro no cadastro:', error.message);
+    return res.status(500).json({ error: 'Erro interno ao realizar cadastro.' });
+
+  } finally {
+    if (conexao) conexao.release();
   }
 });
 
-// 📌 Rota de Login
+// ---------------- REENVIO DA CONFIRMAÇÃO ----------------
+
+router.post('/reenviar-confirmacao', async (req, res) => {
+  let conexao;
+
+  const respostaGenerica = {
+    success: true,
+    message: 'Se houver uma conta pendente para este e-mail, enviaremos uma nova confirmação.'
+  };
+
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+
+    if (!isEmailValido(email)) {
+      return res.json(respostaGenerica);
+    }
+
+    if (!emailConfigurado) {
+      console.error('Reenvio indisponível: SMTP não configurado.');
+      return res.json(respostaGenerica);
+    }
+
+    conexao = await db.getConnection();
+    await conexao.beginTransaction();
+
+    const [usuarios] = await conexao.query(
+      `SELECT id, nome, email, email_verificado
+       FROM usuarios WHERE email = ? FOR UPDATE`,
+      [email]
+    );
+
+    if (!usuarios.length || Number(usuarios[0].email_verificado) === 1) {
+      await conexao.commit();
+      return res.json(respostaGenerica);
+    }
+
+    const usuario = usuarios[0];
+
+    const [recentes] = await conexao.query(
+      `SELECT id FROM tokens_verificacao_email
+       WHERE usuario_id = ?
+         AND criado_em >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)
+       LIMIT 1`,
+      [usuario.id]
+    );
+
+    if (recentes.length) {
+      await conexao.commit();
+      return res.json(respostaGenerica);
+    }
+
+    const token = await criarTokenVerificacao(
+      conexao,
+      usuario.id,
+      false
+    );
+
+    await conexao.commit();
+
+    try {
+      await enviarEmailVerificacao(usuario.email, usuario.nome, token);
+    } catch (emailError) {
+      console.error('Falha no reenvio de confirmação:', emailError.message);
+    }
+
+    return res.json(respostaGenerica);
+
+  } catch (error) {
+    if (conexao) {
+      try { await conexao.rollback(); } catch (_) {}
+    }
+    console.error('Erro no reenvio de confirmação:', error.message);
+    return res.json(respostaGenerica);
+
+  } finally {
+    if (conexao) conexao.release();
+  }
+});
+
+// ---------------- CONFIRMAR E-MAIL ----------------
+
+router.post(['/confirmar-email', '/verify-email'], async (req, res) => {
+  let conexao;
+
+  try {
+    const token = String(req.body.token || '');
+
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ error: 'Link de confirmação inválido ou expirado.' });
+    }
+
+    const tokenHash = hashToken(token);
+
+    conexao = await db.getConnection();
+    await conexao.beginTransaction();
+
+    const [tokens] = await conexao.query(
+      `SELECT id, usuario_id, conceder_creditos
+       FROM tokens_verificacao_email
+       WHERE token_hash = ?
+         AND usado_em IS NULL
+         AND expira_em > NOW()
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    if (!tokens.length) {
+      await conexao.rollback();
+      return res.status(400).json({
+        error: 'Link de confirmação inválido, expirado ou já utilizado.'
+      });
+    }
+
+    const registro = tokens[0];
+
+    const [usuarios] = await conexao.query(
+      'SELECT id, email_verificado FROM usuarios WHERE id = ? FOR UPDATE',
+      [registro.usuario_id]
+    );
+
+    if (!usuarios.length) {
+      await conexao.rollback();
+      return res.status(400).json({ error: 'Conta não encontrada.' });
+    }
+
+    if (Number(usuarios[0].email_verificado) === 0) {
+      await conexao.query(
+        'UPDATE usuarios SET email_verificado = 1 WHERE id = ?',
+        [registro.usuario_id]
+      );
+
+      if (Number(registro.conceder_creditos) === 1) {
+        await conexao.query(
+          `UPDATE usuarios
+           SET anuncios_gratuitos_restantes = anuncios_gratuitos_restantes + 2
+           WHERE id = ?`,
+          [registro.usuario_id]
+        );
+      }
+    }
+
+    await conexao.query(
+      'UPDATE tokens_verificacao_email SET usado_em = NOW() WHERE id = ?',
+      [registro.id]
+    );
+
+    await conexao.commit();
+
+    return res.json({
+      success: true,
+      message: 'E-mail confirmado com sucesso. Sua conta está ativada.'
+    });
+
+  } catch (error) {
+    if (conexao) {
+      try { await conexao.rollback(); } catch (_) {}
+    }
+    console.error('Erro ao confirmar e-mail:', error.message);
+    return res.status(500).json({ error: 'Não foi possível confirmar o e-mail.' });
+
+  } finally {
+    if (conexao) conexao.release();
+  }
+});
+
+// ---------------- LOGIN ----------------
+
 router.post('/login', async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
     const senha = req.body.senha || req.body.password;
 
     if (!email || !senha) {
       return res.status(400).json({ error: 'Email e senha são obrigatórios.' });
     }
 
-    const emailLimpo = email.toLowerCase().trim();
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ error: 'Serviço de autenticação indisponível.' });
+    }
 
-    // Busca usuário no banco
-    const [userRows] = await db.query('SELECT * FROM usuarios WHERE email = ?', [emailLimpo]);
-    if (!userRows || userRows.length === 0) {
+    const [usuarios] = await db.query(
+      `SELECT id, nome, email, telefone, senha, role, email_verificado
+       FROM usuarios WHERE email = ?`,
+      [email]
+    );
+
+    if (!usuarios.length) {
       return res.status(401).json({ error: 'Email ou senha inválidos.' });
     }
 
-    const user = userRows[0];
+    const user = usuarios[0];
+    const senhaValida = await bcrypt.compare(senha, user.senha);
 
-    // Compara a senha
-    const isMatch = await bcrypt.compare(senha, user.senha);
-    if (!isMatch) {
+    if (!senhaValida) {
       return res.status(401).json({ error: 'Email ou senha inválidos.' });
     }
 
-    // Gera token JWT com dados essenciais de sessão
+    if (Number(user.email_verificado) !== 1) {
+      return res.status(403).json({
+        code: 'EMAIL_NAO_VERIFICADO',
+        error: 'Confirme seu e-mail antes de entrar. Você também pode solicitar o reenvio do link.'
+      });
+    }
+
     const token = jwt.sign(
       { id: user.id, email: user.email, nome: user.nome },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
 
-    console.log('✅ Login bem-sucedido:', user.email);
-
-    res.json({
+    return res.json({
+      success: true,
       token,
       user: {
         id: user.id,
@@ -148,12 +437,13 @@ router.post('/login', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('❌ Erro no login:', error);
-    res.status(500).json({ error: 'Erro interno ao realizar login.' });
+    console.error('Erro no login:', error.message);
+    return res.status(500).json({ error: 'Erro interno ao realizar login.' });
   }
 });
 
-// 📌 Rota para verificar token e restaurar sessão do usuário
+// ---------------- RESTAURAR SESSÃO ----------------
+
 router.get('/verify', async (req, res) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
@@ -164,22 +454,33 @@ router.get('/verify', async (req, res) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    const [userRows] = await db.query(
-      'SELECT id, nome, email, telefone, role, anuncios_gratuitos_restantes, pacote_anuncios FROM usuarios WHERE id = ?', 
+    const [usuarios] = await db.query(
+      `SELECT id, nome, email, telefone, role,
+              anuncios_gratuitos_restantes, pacote_anuncios,
+              email_verificado
+       FROM usuarios WHERE id = ?`,
       [decoded.id]
     );
 
-    if (!userRows || userRows.length === 0) {
+    if (!usuarios.length) {
       return res.status(404).json({ error: 'Usuário não encontrado.' });
     }
 
-    res.json({ user: userRows[0] });
+    if (Number(usuarios[0].email_verificado) !== 1) {
+      return res.status(403).json({
+        code: 'EMAIL_NAO_VERIFICADO',
+        error: 'Confirme seu e-mail para acessar sua conta.'
+      });
+    }
+
+    return res.json({ user: usuarios[0] });
 
   } catch (error) {
-    console.error('❌ Erro na verificação do token:', error);
-    res.status(401).json({ error: 'Token inválido ou sessão expirada.' });
+    console.error('Erro na verificação da sessão:', error.message);
+    return res.status(401).json({ error: 'Token inválido ou sessão expirada.' });
   }
 });
+
 
 // =======================================================
 // 🔐 ROTAS DE RECUPERAÇÃO DE SENHA (PADRÃO OWASP)
@@ -229,7 +530,7 @@ router.post(['/esqueci-senha', '/recuperar-senha'], async (req, res) => {
     }
 
     await transporter.sendMail({
-      from: `"Itagi Classificados" <${process.env.EMAIL_USER}>`,
+      from: `"Itagi Classificados" <${emailRemetente}>`,
       to: emailLimpo,
       subject: 'Redefinição de Senha - Itagi Classificados',
       html: `

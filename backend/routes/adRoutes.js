@@ -8,7 +8,7 @@ const upload = require("../middleware/upload");
 const uploadToCloudinary = require("../middleware/uploadToCloudinary");
 const authMiddleware = require("../middleware/auth");
 const checkAdLimit = require("../middleware/checkAdLimit");
-
+const requireVerifiedEmail = require("../middleware/requireVerifiedEmail");
 const fs = require("fs");
 const path = require("path");
 
@@ -405,6 +405,7 @@ router.get("/:id", async (req, res) => {
 router.post(
     "/",
     authMiddleware,
+    requireVerifiedEmail,
     checkAdLimit,
     upload.array("imagens", 5),
     uploadToCloudinary,

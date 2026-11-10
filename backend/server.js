@@ -170,6 +170,7 @@ if (categoriaRoutes && typeof categoriaRoutes === 'function') {
 
 if (authRoutes && typeof authRoutes === 'function') {
   app.use('/api/auth', authRoutes);
+  app.use('/api', authRoutes);
   console.log('✅ Rota /api/auth carregada');
 }
 
@@ -189,109 +190,7 @@ if (pacotesRoutes && typeof pacotesRoutes === 'function') {
 }
 
 // =====================================
-// ROTAS DE AUTENTICAÇÃO DIRETAS (COMPATIBILIDADE)
-// =====================================
-app.post('/api/registro', async (req, res) => {
-  const { nome, email, senha, telefone, whatsapp_publico } = req.body;
-
-  if (!nome || !email || !senha) {
-    return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
-  }
-
-  if (senha.length < 6) {
-    return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
-  }
-
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    return res.status(400).json({ error: 'Formato de e-mail inválido.' });
-  }
-
-  try {
-    const [existingUser] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
-
-    if (existingUser.length > 0) {
-      return res.status(400).json({ error: 'Email já cadastrado.' });
-    }
-
-    const hashedPassword = await bcrypt.hash(senha, 10);
-
-    const [result] = await db.query(
-      `INSERT INTO usuarios
-       (nome, email, senha, telefone, anuncios_gratuitos_restantes, whatsapp_publico)
-       VALUES (?, ?, ?, ?, 2, ?)`,
-      [
-        nome.trim(),
-        email.toLowerCase().trim(),
-        hashedPassword,
-        telefone || '',
-        whatsapp_publico === true ? 1 : 0
-      ]
-    );
-
-    console.log('✅ Usuário criado com sucesso:', email);
-    res.status(201).json({
-      success: true,
-      message: 'Cadastro realizado com sucesso!',
-      userId: result.insertId
-    });
-  } catch (error) {
-    console.error('❌ Erro no registro:', error);
-    res.status(500).json({ error: 'Erro interno ao realizar cadastro.' });
-  }
-});
-
-app.post('/api/login', async (req, res) => {
-  const { email, senha } = req.body;
-
-  if (!email || !senha) {
-    return res.status(400).json({ error: 'Email e senha são obrigatórios.' });
-  }
-
-  try {
-    const [users] = await db.query(
-      'SELECT id, nome, email, telefone, senha FROM usuarios WHERE email = ?',
-      [email.toLowerCase().trim()]
-    );
-
-    if (users.length === 0) {
-      return res.status(401).json({ error: 'Email ou senha inválidos.' });
-    }
-
-    const user = users[0];
-    const senhaValida = await bcrypt.compare(senha, user.senha);
-
-    if (senhaValida) {
-      console.log('✅ Login bem-sucedido:', email);
-
-      const token = jwt.sign(
-        { id: user.id, email: user.email, nome: user.nome },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-      );
-
-      res.json({
-        success: true,
-        message: 'Login realizado com sucesso!',
-        user: {
-          id: user.id,
-          nome: user.nome,
-          email: user.email,
-          telefone: user.telefone
-        },
-        token: token
-      });
-    } else {
-      res.status(401).json({ error: 'Email ou senha inválidos.' });
-    }
-  } catch (error) {
-    console.error('❌ Erro no login:', error);
-    res.status(500).json({ error: 'Erro interno ao realizar login.' });
-  }
-});
-
-// =====================================
-// ROTA MEUS ANÚNCIOS
+// // ROTA MEUS ANÚNCIOS
 // =====================================
 app.get('/api/meus-anuncios', async (req, res) => {
   const token = req.headers.authorization?.split(' ')[1];

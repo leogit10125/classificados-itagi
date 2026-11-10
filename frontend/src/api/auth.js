@@ -27,6 +27,13 @@ export const AuthAPI = {
 
         });
 
-    }
+    },
+
+    reenviarConfirmacao(email) {
+        return api("/reenviar-confirmacao", {
+            method: "POST",
+            body: JSON.stringify({ email })
+        });
+    },
 
 };

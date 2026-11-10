@@ -16,6 +16,7 @@ import CategoriesPage from "./pages/Categories";
 import Perfil from "./pages/Perfil";
 import Login from "./pages/Auth/Login"
 import Registro from "./pages/Auth/Registro"
+import ConfirmarEmail from "./pages/Auth/ConfirmarEmail";
 import RecuperarSenha from "./pages/RecuperarSenha"
 import RedefinirSenha from "./pages/RedefinirSenha"
 
@@ -49,6 +50,7 @@ function App() {
     
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
+        <Route path="/confirmar-email" element={<ConfirmarEmail />} />
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
         <Route path="/redefinir-senha" element={<RedefinirSenha />} />
         <Route path="/perfil" element={<Perfil />} />

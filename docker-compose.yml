@@ -1,12 +1,17 @@
 services:
   backend:
     build: ./backend
+    env_file:
+      - ./backend/.env
+
     restart: always
     ports:
       - "3000:3000"
     environment:
       PORT: "3000"
       NODE_ENV: development
+
+      FRONTEND_URL: ${FRONTEND_URL:-https://www.itagiclassificados.com}
       DB_HOST: "172.17.0.1"
       DB_PORT: "3306"
       DB_USER: "root"
