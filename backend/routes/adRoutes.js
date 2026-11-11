@@ -11,6 +11,29 @@ const checkAdLimit = require("../middleware/checkAdLimit");
 const requireVerifiedEmail = require("../middleware/requireVerifiedEmail");
 const fs = require("fs");
 const path = require("path");
+const { cloudinary } = require("../config/cloudinary");
+
+
+async function removerImagensCloudinary(files = []) {
+    const publicIds = files
+        .map(file => file.cloudinaryPublicId)
+        .filter(Boolean);
+
+    const resultados = await Promise.allSettled(
+        publicIds.map(publicId =>
+            cloudinary.uploader.destroy(publicId)
+        )
+    );
+
+    resultados.forEach(resultado => {
+        if (resultado.status === "rejected") {
+            console.error(
+                "Falha ao remover imagem do Cloudinary:",
+                resultado.reason?.message
+            );
+        }
+    });
+}
 
 /* ==========================================================
    PROCESSAR IMAGENS
@@ -402,6 +425,7 @@ router.get("/:id", async (req, res) => {
    CRIAR NOVO ANÚNCIO
 ========================================================== */
 
+
 router.post(
     "/",
     authMiddleware,
@@ -409,101 +433,136 @@ router.post(
     checkAdLimit,
     upload.array("imagens", 5),
     uploadToCloudinary,
-
     async (req, res) => {
+        const usuarioId = req.usuario.id;
+        let connection;
+        let transacaoIniciada = false;
+        let transacaoConfirmada = false;
+
+        const rejeitar = async (status, dados) => {
+            await removerImagensCloudinary(req.files || []);
+            return res.status(status).json(dados);
+        };
 
         try {
-
-            const usuarioId = req.usuario.id;
-
             const {
-
                 titulo,
-
                 descricao,
-
                 preco,
-
                 categoria,
-
                 localizacao
-
             } = req.body;
 
-            // ========================================================
-            // 🛡️ VALIDAÇÃO RIGOROSA DE ENTRADA (DEFESA CONTRA DADOS CORROMPIDOS)
-            // ========================================================
-            if (!titulo || typeof titulo !== 'string' || titulo.trim().length < 3) {
-                return res.status(400).json({ error: "O título deve ter pelo menos 3 caracteres." });
+            // Validações dos dados recebidos
+            if (!titulo || typeof titulo !== "string" || titulo.trim().length < 3) {
+                return await rejeitar(400, {
+                    error: "O título deve ter pelo menos 3 caracteres."
+                });
             }
 
             if (titulo.trim().length > 100) {
-                return res.status(400).json({ error: "O título pode ter no máximo 100 caracteres." });
+                return await rejeitar(400, {
+                    error: "O título pode ter no máximo 100 caracteres."
+                });
             }
 
-            if (!descricao || typeof descricao !== 'string' || descricao.trim().length < 5) {
-                return res.status(400).json({ error: "A descrição deve ter pelo menos 5 caracteres." });
+            if (!descricao || typeof descricao !== "string" || descricao.trim().length < 5) {
+                return await rejeitar(400, {
+                    error: "A descrição deve ter pelo menos 5 caracteres."
+                });
             }
 
             if (descricao.trim().length > 3000) {
-                return res.status(400).json({ error: "A descrição pode ter no máximo 3000 caracteres." });
+                return await rejeitar(400, {
+                    error: "A descrição pode ter no máximo 3000 caracteres."
+                });
             }
 
             const precoNumerico = Number(preco);
-            if (isNaN(precoNumerico) || precoNumerico < 0) {
-                return res.status(400).json({ error: "Informe um preço válido (maior ou igual a zero)." });
+
+            if (!Number.isFinite(precoNumerico) || precoNumerico < 0) {
+                return await rejeitar(400, {
+                    error: "Informe um preço válido (maior ou igual a zero)."
+                });
             }
 
             if (precoNumerico > 99999999.99) {
-                return res.status(400).json({ error: "O valor informado excede o limite máximo permitido." });
+                return await rejeitar(400, {
+                    error: "O valor informado excede o limite máximo permitido."
+                });
             }
 
-            if (!categoria || typeof categoria !== 'string' || categoria.trim() === '') {
-                return res.status(400).json({ error: "Selecione uma categoria válida para o anúncio." });
+            if (!categoria || typeof categoria !== "string" || categoria.trim() === "") {
+                return await rejeitar(400, {
+                    error: "Selecione uma categoria válida para o anúncio."
+                });
             }
 
-            if (!localizacao || typeof localizacao !== 'string' || localizacao.trim() === '') {
-                return res.status(400).json({ error: "A localização do anúncio é obrigatória." });
+            if (!localizacao || typeof localizacao !== "string" || localizacao.trim() === "") {
+                return await rejeitar(400, {
+                    error: "A localização do anúncio é obrigatória."
+                });
             }
 
-            const adType = req.adType;
+            const imagens = (req.files || []).map(file => file.filename);
 
-            let imagens = [];
+            // Obter uma conexão exclusiva para esta transação
+            connection = await db.getConnection();
 
-            if (req.files && req.files.length) {
+            await connection.beginTransaction();
+            transacaoIniciada = true;
 
-                imagens = req.files.map(file => file.filename);
+            // Bloquear a linha do usuário até o fim da transação
+            const [usuarios] = await connection.query(
+                `SELECT
+                    anuncios_gratuitos_restantes,
+                    pacote_anuncios,
+                    anuncios_pagos
+                 FROM usuarios
+                 WHERE id = ?
+                 FOR UPDATE`,
+                [usuarioId]
+            );
 
+            if (!usuarios.length) {
+                const erro = new Error("Usuário não encontrado.");
+                erro.code = "USUARIO_NAO_ENCONTRADO";
+                throw erro;
             }
 
-            const query = `
+            const usuario = usuarios[0];
 
-                INSERT INTO anuncios (
+            const gratuitos = Number(usuario.anuncios_gratuitos_restantes) || 0;
+            const creditosPacote = Number(usuario.pacote_anuncios) || 0;
+            const creditosPagos = Number(usuario.anuncios_pagos) || 0;
 
+            // A decisão definitiva acontece com a linha bloqueada
+            let tipoCredito;
+
+            if (gratuitos > 0) {
+                tipoCredito = "gratuito";
+            } else if (creditosPacote > 0) {
+                tipoCredito = "pacote";
+            } else if (creditosPagos > 0) {
+                tipoCredito = "pago";
+            } else {
+                const erro = new Error("Créditos insuficientes.");
+                erro.code = "SEM_CREDITOS";
+                throw erro;
+            }
+
+            // Inserir o anúncio dentro da mesma transação
+            const [resultado] = await connection.query(
+                `INSERT INTO anuncios (
                     titulo,
-
                     descricao,
-
                     preco,
-
                     categoria,
-
                     localizacao,
-
                     imagens,
-
                     usuario_id,
-
                     criado_em
-
-                )
-
-                VALUES (?,?,?,?,?,?,?,NOW())
-
-            `;
-
-            const [result] = await db.query(
-                query,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
                 [
                     titulo.trim(),
                     descricao.trim(),
@@ -515,141 +574,103 @@ router.post(
                 ]
             );
 
-            if (adType === "gratuito") {
+            // Debitar exatamente um crédito
+            let colunaCredito;
 
-                await db.query(
-
-                    `
-
-                    UPDATE usuarios
-
-                    SET anuncios_gratuitos_restantes =
-
-                    anuncios_gratuitos_restantes - 1
-
-                    WHERE id = ?
-
-                    `,
-
-                    [usuarioId]
-
-                );
-
-                const restantes = await getGratuitosRestantes(usuarioId);
-
-                return res.status(201).json({
-
-                    success: true,
-
-                    id: result.insertId,
-
-                    imagens,
-
-                    restantes,
-
-                    mensagem:
-
-                        `✅ Anúncio criado com sucesso. Restam ${restantes} anúncio(s) gratuito(s).`
-
-                });
-
+            if (tipoCredito === "gratuito") {
+                colunaCredito = "anuncios_gratuitos_restantes";
+            } else if (tipoCredito === "pacote") {
+                colunaCredito = "pacote_anuncios";
+            } else {
+                colunaCredito = "anuncios_pagos";
             }
 
-            const [usuarios] = await db.query(
-
-                `
-
-                SELECT
-
-                    pacote_anuncios,
-
-                    anuncios_pagos
-
-                FROM usuarios
-
-                WHERE id=?
-
-                `,
-
+            const [debito] = await connection.query(
+                `UPDATE usuarios
+                 SET ${colunaCredito} = ${colunaCredito} - 1
+                 WHERE id = ? AND ${colunaCredito} > 0`,
                 [usuarioId]
-
             );
 
-            if (usuarios.length) {
-
-                const usuario = usuarios[0];
-
-                if (usuario.pacote_anuncios > 0) {
-
-                    await db.query(
-
-                        `
-
-                        UPDATE usuarios
-
-                        SET pacote_anuncios =
-
-                        pacote_anuncios - 1
-
-                        WHERE id=?
-
-                        `,
-
-                        [usuarioId]
-
-                    );
-
-                } else if (usuario.anuncios_pagos > 0) {
-
-                    await db.query(
-
-                        `
-
-                        UPDATE usuarios
-
-                        SET anuncios_pagos =
-
-                        anuncios_pagos - 1
-
-                        WHERE id=?
-
-                        `,
-
-                        [usuarioId]
-
-                    );
-
-                }
-
+            if (debito.affectedRows !== 1) {
+                throw new Error("Não foi possível confirmar o débito do crédito.");
             }
 
-            res.status(201).json({
+            let restantes;
 
+            if (tipoCredito === "gratuito") {
+                const [saldo] = await connection.query(
+                    `SELECT anuncios_gratuitos_restantes
+                     FROM usuarios
+                     WHERE id = ?`,
+                    [usuarioId]
+                );
+
+                restantes = Number(saldo[0].anuncios_gratuitos_restantes);
+            }
+
+            // Confirma anúncio e débito juntos
+            await connection.commit();
+            transacaoConfirmada = true;
+
+            if (tipoCredito === "gratuito") {
+                return res.status(201).json({
+                    success: true,
+                    id: resultado.insertId,
+                    imagens,
+                    restantes,
+                    mensagem: `✅ Anúncio criado com sucesso. Restam ${restantes} anúncio(s) gratuito(s).`
+                });
+            }
+
+            return res.status(201).json({
                 success: true,
-
-                id: result.insertId,
-
+                id: resultado.insertId,
                 imagens,
-
                 mensagem: "✅ Anúncio publicado com sucesso."
-
             });
 
         } catch (err) {
+            if (connection && transacaoIniciada && !transacaoConfirmada) {
+                try {
+                    await connection.rollback();
+                } catch (erroRollback) {
+                    console.error("Falha no rollback:", erroRollback.message);
+                }
+            }
 
-            console.error(err);
+            if (!transacaoConfirmada) {
+                await removerImagensCloudinary(req.files || []);
+            }
 
-            res.status(500).json({
+            if (err.code === "SEM_CREDITOS") {
+                return res.status(402).json({
+                    error: "Limite de anúncios gratuitos atingido.",
+                    precisaPagar: true,
+                    mensagem: "Você já utilizou seus 2 anúncios gratuitos. Adquira um pacote de créditos para continuar publicando."
+                });
+            }
 
+            if (err.code === "USUARIO_NAO_ENCONTRADO") {
+                return res.status(404).json({
+                    error: "Usuário não encontrado."
+                });
+            }
+
+            console.error("Erro ao criar anúncio:", err);
+
+            return res.status(500).json({
                 error: "Erro ao criar anúncio."
-
             });
 
+        } finally {
+            if (connection) {
+                connection.release();
+            }
         }
-
     }
-
 );
+
 /* ==========================================================
    TORNAR ANÚNCIO PREMIUM
 ========================================================== */
