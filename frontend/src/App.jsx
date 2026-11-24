@@ -12,6 +12,7 @@ import SearchResults from './pages/SearchResults/SearchResults';
 import EditarAnuncio from "./pages/EditarAnuncio/EditarAnuncio";
 import MeusAnuncios from "./pages/MeusAnuncios/MeusAnuncios";
 import CategoriesPage from "./pages/Categories";
+import ComoAnunciar from "./pages/ComoAnunciar/ComoAnunciar";
 // Auth
 import Perfil from "./pages/Perfil";
 import Login from "./pages/Auth/Login"
@@ -42,6 +43,7 @@ function App() {
         <Route path="/categoria/:slug" element={<CategoryPage />} />
         <Route path="/anuncio/:id" element={<AdDetail />} />
         <Route path="/anunciar" element={<Anunciar />} />
+        <Route path="/como-anunciar" element={<ComoAnunciar />} />
         <Route path="/buscar" element={<SearchResults />} />
         <Route path="/editar-anuncio/:id" element={<EditarAnuncio />} />
         <Route path="/meus-anuncios" element={<MeusAnuncios />} />

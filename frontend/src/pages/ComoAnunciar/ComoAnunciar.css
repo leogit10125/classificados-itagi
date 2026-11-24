@@ -1,0 +1,172 @@
+
+.como-anunciar {
+  width: 100%;
+  color: #252b3b;
+  background: #fff;
+}
+
+/* Apresentação principal */
+.como-anunciar-hero {
+  background: #f2f5fa;
+  text-align: center;
+  padding: 65px 20px;
+}
+
+.como-anunciar-tag {
+  display: inline-block;
+  color: #174b91;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  margin-bottom: 14px;
+}
+
+.como-anunciar-hero h1 {
+  color: #051937;
+  font-size: clamp(30px, 5vw, 44px);
+  margin: 0 0 16px;
+}
+
+.como-anunciar-hero p {
+  max-width: 650px;
+  margin: 0 auto 25px;
+  color: #626b7b;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.como-anunciar-botao {
+  display: inline-block;
+  background: #ffcc00;
+  color: #051937;
+  padding: 14px 28px;
+  border-radius: 30px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.como-anunciar-botao:hover {
+  background: #f2bd00;
+  transform: translateY(-2px);
+}
+
+/* Etapas */
+.como-anunciar-passos {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 65px 24px;
+}
+
+.como-anunciar-titulo {
+  text-align: center;
+  margin-bottom: 35px;
+}
+
+.como-anunciar-titulo h2,
+.como-anunciar-dicas h2 {
+  color: #051937;
+  font-size: 27px;
+  margin-bottom: 12px;
+}
+
+.como-anunciar-titulo p {
+  color: #747b89;
+}
+
+.como-anunciar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.como-anunciar-card {
+  padding: 25px 22px;
+  border: 1px solid #e5e9f0;
+  border-radius: 12px;
+  background: #fff;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.como-anunciar-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(5, 25, 55, 0.08);
+}
+
+.como-anunciar-numero {
+  display: inline-block;
+  color: #174b91;
+  font-size: 25px;
+  font-weight: 800;
+  margin-bottom: 18px;
+}
+
+.como-anunciar-card h3 {
+  color: #051937;
+  font-size: 18px;
+  margin-bottom: 12px;
+}
+
+.como-anunciar-card p {
+  color: #697386;
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* Dicas */
+.como-anunciar-dicas {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 15px 24px 65px;
+}
+
+.como-anunciar-dicas ul {
+  padding-left: 22px;
+  color: #626b7b;
+  line-height: 2.2;
+}
+
+/* Chamada final */
+.como-anunciar-final {
+  background: #051937;
+  color: #fff;
+  text-align: center;
+  padding: 48px 20px;
+}
+
+.como-anunciar-final h2 {
+  font-size: 27px;
+  margin-bottom: 12px;
+}
+
+.como-anunciar-final p {
+  color: #d0d8e5;
+  margin-bottom: 24px;
+}
+
+/* Responsividade */
+@media (max-width: 900px) {
+  .como-anunciar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .como-anunciar-hero {
+    padding: 45px 20px;
+  }
+
+  .como-anunciar-passos {
+    padding: 45px 18px;
+  }
+
+  .como-anunciar-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .como-anunciar-titulo h2,
+  .como-anunciar-dicas h2 {
+    font-size: 23px;
+  }
+}
