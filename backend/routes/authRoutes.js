@@ -394,7 +394,8 @@ router.post('/login', async (req, res) => {
     }
 
     const [usuarios] = await db.query(
-      `SELECT id, nome, email, telefone, senha, role, email_verificado
+      `SELECT id, nome, email, telefone, senha, role, email_verificado,
+              status_conta
        FROM usuarios WHERE email = ?`,
       [email]
     );
@@ -408,6 +409,13 @@ router.post('/login', async (req, res) => {
 
     if (!senhaValida) {
       return res.status(401).json({ error: 'Email ou senha inválidos.' });
+    }
+
+    if (user.status_conta === 'bloqueado') {
+      return res.status(403).json({
+        code: 'CONTA_BLOQUEADA',
+        error: 'Esta conta está bloqueada. Entre em contato com o suporte.'
+      });
     }
 
     if (Number(user.email_verificado) !== 1) {
@@ -457,13 +465,20 @@ router.get('/verify', async (req, res) => {
     const [usuarios] = await db.query(
       `SELECT id, nome, email, telefone, role,
               anuncios_gratuitos_restantes, pacote_anuncios,
-              email_verificado
+              email_verificado, status_conta
        FROM usuarios WHERE id = ?`,
       [decoded.id]
     );
 
     if (!usuarios.length) {
       return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    if (usuarios[0].status_conta === 'bloqueado') {
+      return res.status(403).json({
+        code: 'CONTA_BLOQUEADA',
+        error: 'Esta conta está bloqueada. Entre em contato com o suporte.'
+      });
     }
 
     if (Number(usuarios[0].email_verificado) !== 1) {

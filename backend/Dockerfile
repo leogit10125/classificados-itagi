@@ -1,10 +1,10 @@
-FROM node:20-alpine
+FROM node:26.14.0-alpine3.24
 
 WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY . .
 

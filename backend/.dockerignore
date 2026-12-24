@@ -6,5 +6,6 @@ npm-debug.log
 .env
 .env.*
 !.env.example
-
 uploads
+# Backups locais
+*.backup*

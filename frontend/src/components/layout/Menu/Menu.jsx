@@ -10,8 +10,17 @@ function Menu() {
   const navigate = useNavigate()
 
   // Preservando a sua lógica de autenticação exata
-  const isLoggedIn = !!localStorage.getItem('token')
-  const usuario = JSON.parse(localStorage.getItem("usuario") || "{}")
+  const isLoggedIn = !!localStorage.getItem("token")
+
+  let usuario = {}
+
+  try {
+    usuario = JSON.parse(localStorage.getItem("usuario") || "{}")
+  } catch {
+  usuario = {}
+  }
+
+const isAdmin = isLoggedIn && usuario.role === "admin"
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -72,6 +81,7 @@ function Menu() {
                 <Link to="/" className="active-link">Home</Link>
                 <Link to="/categorias">Categorias ▾</Link>
                 {isLoggedIn && <Link to="/meus-anuncios">Meus Anúncios</Link>}
+                {isAdmin && <Link to="/admin">Administração</Link>}
                 <Link to="/sobre">Sobre ▾</Link>
                 <Link to="/contato">Contato</Link>
               </div>
@@ -154,6 +164,11 @@ function Menu() {
                   {isLoggedIn ? (
                     <>
                       <Link to="/perfil" onClick={closeMenu}>👤 Meu Painel</Link>
+                      {isAdmin && (
+                       <Link to="/admin" onClick={closeMenu}>
+                         Administração
+                       </Link>
+                      )}
                       <Link to="/meus-anuncios" onClick={closeMenu}>📱 Meus anúncios</Link>
                       <Link to="/destaques" onClick={closeMenu}>⭐ Destaques</Link>
                       <Link to="/favoritos" onClick={closeMenu}>❤️ Favoritos</Link>

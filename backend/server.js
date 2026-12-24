@@ -69,7 +69,7 @@ const allowedOrigins = [
 app.use(cors({
   origin: allowedOrigins,
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
@@ -77,68 +77,149 @@ app.use(cors({
 // 🛡️ SISTEMA COMPLETO DE RATE LIMITING (POR CATEGORIA)
 // ========================================================
 
-// 1. LIMITADOR DE LOGIN (Anti-Brute Force inteligente: só bloqueia tentativas COM FALHA!)
+
+// ========================================================
+// SISTEMA DE RATE LIMITING
+// ========================================================
+
+// 1. LOGIN: até 5 tentativas com falha em 15 minutos
 const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 5,                   // Bloqueia após 5 tentativas de senha incorreta
-  skipSuccessfulRequests: true, // ✅ NÃO penaliza quem acertou a senha!
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { 
-    error: 'Muitas tentativas com senha incorreta. Por segurança, aguarde 15 minutos.' 
+  message: {
+    error: 'Muitas tentativas com senha incorreta. Aguarde 15 minutos.'
   }
 });
 
-// 2. LIMITADOR DE CADASTRO (Anti-Spam de contas e bots)
+// 2. CADASTRO: até 5 tentativas por hora
 const registerLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hora
-  max: 5,                   // Máximo de 5 contas criadas por IP por hora
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { 
-    error: 'Limite de criação de contas atingido para este endereço. Tente novamente mais tarde.' 
+  message: {
+    error: 'Limite de criação de contas atingido. Tente novamente mais tarde.'
   }
 });
 
-// 3. LIMITADOR DE RECUPERAÇÃO DE SENHA (Anti-Spam de e-mails)
+// 3. RECUPERAÇÃO DE SENHA: até 3 solicitações por hora
 const passwordResetLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hora
-  max: 3,                   // Máximo de 3 pedidos de recuperação por hora
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { 
-    error: 'Muitas solicitações de recuperação de senha. Tente novamente em 1 hora.' 
+  message: {
+    error: 'Muitas solicitações de recuperação. Aguarde uma hora.'
   }
 });
 
-// 4. LIMITADOR DE PAGAMENTOS / COMPRA DE CRÉDITOS
+// 4. VALIDAÇÃO E REDEFINIÇÃO DE SENHA: até 10 por 15 minutos
+const passwordTokenLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Muitas tentativas de validação. Aguarde alguns minutos.'
+  }
+});
+
+// 5. REENVIO DE CONFIRMAÇÃO: até 3 por hora
+const resendEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Limite de reenvio atingido. Tente novamente mais tarde.'
+  }
+});
+
+// 6. CONFIRMAÇÃO DE E-MAIL: até 10 por 15 minutos
+const verifyEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Muitas tentativas de confirmação. Aguarde alguns minutos.'
+  }
+});
+
+// 7. PAGAMENTOS: até 10 por 15 minutos
 const checkoutLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 10,                  // Evita flood de chamadas ao Mercado Pago
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { 
-    error: 'Muitas solicitações de pagamento. Aguarde alguns minutos.' 
+  message: {
+    error: 'Muitas solicitações de pagamento. Aguarde alguns minutos.'
   }
 });
 
-// 5. LIMITADOR GLOBAL DA API (Proteção DoS geral)
+// 8. LIMITE GLOBAL DA API: até 300 por 15 minutos
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  limit: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Muitas requisições. Tente novamente mais tarde.' }
+  message: {
+    error: 'Muitas requisições. Tente novamente mais tarde.'
+  }
 });
 
-// Aplicação dos limitadores nas rotas correspondentes
+// ========================================================
+// APLICAÇÃO DOS LIMITADORES
+// ========================================================
+
+// Proteção global
 app.use('/api/', apiLimiter);
-app.use('/api/auth/login', loginLimiter);
-app.use('/api/login', loginLimiter);
-app.use('/api/auth/registro', registerLimiter);
-app.use('/api/registro', registerLimiter);
-app.use('/api/recuperar-senha', passwordResetLimiter);
-app.use('/api/password/recuperar', passwordResetLimiter);
+
+// Login: todos os aliases compartilham o mesmo limite
+app.use(['/api/auth/login', '/api/login'], loginLimiter);
+
+// Cadastro: todos os aliases compartilham o mesmo limite
+app.use([
+  '/api/auth/register',
+  '/api/auth/registro',
+  '/api/register',
+  '/api/registro'
+], registerLimiter);
+
+// Solicitação de recuperação de senha
+app.use([
+  '/api/auth/esqueci-senha',
+  '/api/auth/recuperar-senha',
+  '/api/esqueci-senha',
+  '/api/recuperar-senha'
+], passwordResetLimiter);
+
+// Validação e redefinição usando token
+app.use([
+  '/api/auth/resetar-senha',
+  '/api/auth/redefinir-senha',
+  '/api/resetar-senha',
+  '/api/redefinir-senha'
+], passwordTokenLimiter);
+
+// Reenvio de confirmação
+app.use([
+  '/api/auth/reenviar-confirmacao',
+  '/api/reenviar-confirmacao'
+], resendEmailLimiter);
+
+// Confirmação de e-mail
+app.use([
+  '/api/auth/confirmar-email',
+  '/api/auth/verify-email',
+  '/api/confirmar-email',
+  '/api/verify-email'
+], verifyEmailLimiter);
+
+// Compra de créditos
 app.use('/api/pacotes/comprar', checkoutLimiter);
 
 // =====================================
@@ -162,6 +243,7 @@ const adRoutes = require('./routes/adRoutes');
 const statsRoutes = require('./routes/statsRoutes');
 const categoriaRoutes = require('./routes/categoriaRoutes');
 const pacotesRoutes = require('./routes/pacotesRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 if (categoriaRoutes && typeof categoriaRoutes === 'function') {
   app.use('/api/categorias', categoriaRoutes);
@@ -187,6 +269,11 @@ if (statsRoutes && typeof statsRoutes === 'function') {
 if (pacotesRoutes && typeof pacotesRoutes === 'function') {
   app.use('/api/pacotes', pacotesRoutes);
   console.log('✅ Rota /api/pacotes carregada');
+}
+
+if (adminRoutes && typeof adminRoutes === 'function') {
+  app.use('/api/admin', adminRoutes);
+  console.log('✅ Rota /api/admin carregada');
 }
 
 // =====================================

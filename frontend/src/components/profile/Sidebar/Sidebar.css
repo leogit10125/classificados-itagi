@@ -1,67 +1,109 @@
-.profile-sidebar{
 
-    width:270px;
-
-    background:#ffffff;
-
-    border-right:1px solid #e8e8e8;
-
-    padding:30px;
-
-    box-shadow:0 4px 15px rgba(0,0,0,.05);
-
+.profile-sidebar {
+    width: 250px;
+    min-width: 250px;
+    padding: 24px 16px;
+    background: #ffffff;
+    border-right: 1px solid #e5e7eb;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
 }
 
-.profile-sidebar h2{
-
-    margin-bottom:25px;
-
-    color:#0d47a1;
-
+.sidebar-heading {
+    padding: 8px 12px 22px;
+    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 20px;
 }
 
-.profile-sidebar ul{
-
-    list-style:none;
-
-    padding:0;
-
-    margin:0;
-
+.sidebar-heading h3 {
+    margin: 0;
+    color: #051937;
+    font-size: 17px;
 }
 
-.profile-sidebar li{
-
-    padding:15px;
-
-    margin-bottom:10px;
-
-    border-radius:10px;
-
-    cursor:pointer;
-
-    transition:.3s;
-
+.sidebar-heading p {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-size: 13px;
 }
 
-.profile-sidebar li:hover{
-
-    background:#eef5ff;
-
-    color:#1565c0;
-
+.profile-sidebar nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
-@media(max-width:900px){
-
-.profile-sidebar{
-
-width:100%;
-
-border-right:none;
-
-border-bottom:1px solid #ddd;
-
+.profile-sidebar nav a {
+    display: flex;
+    align-items: center;
+    padding: 12px 14px;
+    border-radius: 8px;
+    color: #334155;
+    text-decoration: none;
+    font-size: 14px;
+    transition: background .2s, color .2s;
 }
 
+.profile-sidebar nav a:hover,
+.profile-sidebar nav a.active {
+    background: #eef3f9;
+    color: #051937;
+}
+
+.sidebar-footer {
+    margin-top: auto;
+    padding-top: 24px;
+}
+
+.logout-button,
+.novo-anuncio {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.novo-anuncio {
+    background: #f59e0b;
+    color: #051937;
+    margin-bottom: 10px;
+}
+
+.logout-button {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+    .profile-sidebar {
+        width: 100%;
+        min-width: 0;
+        border-right: none;
+        border-bottom: 1px solid #e5e7eb;
+        padding: 16px;
+    }
+
+    .profile-sidebar nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sidebar-footer {
+        margin-top: 16px;
+        padding-top: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .profile-sidebar nav {
+        grid-template-columns: 1fr;
+    }
 }

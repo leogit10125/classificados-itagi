@@ -1,90 +1,62 @@
+
 import { Link, useNavigate } from "react-router-dom";
 import "./Sidebar.css";
 
 function Sidebar() {
-
     const navigate = useNavigate();
 
-    const usuario =
-        JSON.parse(localStorage.getItem("usuario")) || {};
-
-    function sair(){
-
+    function sair() {
         localStorage.removeItem("token");
         localStorage.removeItem("usuario");
-
+        localStorage.removeItem("user");
         navigate("/");
-
     }
 
     return (
-
         <aside className="profile-sidebar">
 
-            <div className="sidebar-user">
-
-                <div className="avatar">
-                    {usuario.nome?.charAt(0)?.toUpperCase() || "U"}
-                </div>
-
-                <h3>{usuario.nome}</h3>
-
-                <p>{usuario.email}</p>
-
-                <span className="plano">
-                    Plano Gratuito
-                </span>
-
+            <div className="sidebar-heading">
+                <h3>Minha conta</h3>
+                <p>Gerencie seus anúncios</p>
             </div>
 
             <nav>
+                <Link to="/perfil">Meu painel</Link>
 
-                <Link to="/">🏠 Início</Link>
-
-                <Link to="/perfil">👤 Dashboard</Link>
-
-                <Link to="/meus-anuncios">📱 Meus anúncios</Link>
-
-                <Link to="/destaques">⭐ Destaques</Link>
-
-                <Link to="/favoritos">❤️ Favoritos</Link>
-
-                <Link to="/creditos">💳 Créditos</Link>
-
-                <Link to="/blog">📰 Blog</Link>
-
-                <Link to="/como-funciona">
-                    ❓ Como funciona
+                <Link to="/meus-anuncios">
+                    Meus anúncios
                 </Link>
 
-                <Link to="/sobre">
-                    🏢 Quem Somos
+                <Link to="/destaques">
+                    Destaques
                 </Link>
 
-                <Link to="/contato">
-                    ✉ Contato
+                <Link to="/favoritos">
+                    Favoritos
                 </Link>
 
+                <Link to="/creditos">
+                    Meus créditos
+                </Link>
             </nav>
 
-            <button
-                className="logout-button"
-                onClick={sair}
-            >
-                🚪 Sair
-            </button>
+            <div className="sidebar-footer">
 
-            <Link
-                className="novo-anuncio"
-                to="/anunciar"
-            >
-                ➕ Novo anúncio
-            </Link>
+                <Link className="novo-anuncio" to="/anunciar">
+                    + Novo anúncio
+                </Link>
+
+                <button
+                    className="logout-button"
+                    onClick={sair}
+                >
+                    Sair da conta
+                </button>
+
+            </div>
 
         </aside>
-
     );
-
 }
 
 export default Sidebar;

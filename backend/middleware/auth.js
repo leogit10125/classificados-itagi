@@ -47,7 +47,7 @@ module.exports = async (req, res, next) => {
   // 3. Validação do usuário no Banco de Dados
   try {
     const [users] = await db.query(
-      'SELECT id, nome, email, telefone, role, email_verificado, anuncios_gratuitos_restantes, pacote_anuncios FROM usuarios WHERE id = ?',
+      'SELECT id, nome, email, telefone, role, email_verificado, status_conta, anuncios_gratuitos_restantes, pacote_anuncios FROM usuarios WHERE id = ?',
       [decoded.id]
     );
 
@@ -56,6 +56,13 @@ module.exports = async (req, res, next) => {
     }
 
     const usuarioAutenticado = users[0];
+
+    if (usuarioAutenticado.status_conta === 'bloqueado') {
+      return res.status(403).json({
+        error: 'Esta conta está bloqueada. Entre em contato com o suporte.',
+        code: 'CONTA_BLOQUEADA'
+      });
+    }
 
     // 🛡️ Disponibiliza o usuário nas duas formas mais comuns do Express
     req.usuario = usuarioAutenticado;

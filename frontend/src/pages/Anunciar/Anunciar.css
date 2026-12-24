@@ -557,3 +557,30 @@ select:focus option:checked {
   background: #dc2626;
   transform: scale(1.15);
 }
+/* RETORNO DO MERCADO PAGO */
+.pagamento-retorno {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.pagamento-sucesso {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.pagamento-pendente {
+  color: #854d0e;
+  background: #fefce8;
+  border-color: #fde68a;
+}
+
+.pagamento-falha {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}

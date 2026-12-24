@@ -16,6 +16,7 @@ function ProfileLayout({ children }) {
 
     const [anuncios, setAnuncios] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [creditos, setCreditos] = useState(0);
 
     const token = localStorage.getItem("token");
 
@@ -63,14 +64,39 @@ function ProfileLayout({ children }) {
 
     }
 
+    async function carregarCreditos() {
+    try {
+        const response = await fetch(
+            `${API_URL}/pacotes/creditos`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Não foi possível carregar os créditos.");
+        }
+
+        const data = await response.json();
+
+        setCreditos(
+            Number(data.anunciosGratuitosRestantes || 0) +
+            Number(data.creditosPagosDisponiveis || 0)
+        );
+
+    } catch (error) {
+        console.error("Erro ao carregar créditos:", error);
+    }
+    }
 
 
-    useEffect(()=>{
 
-        carregarAnuncios();
-
-    },[]);
-
+    useEffect(() => {
+       carregarAnuncios();
+       carregarCreditos();
+    }, []);
 
 
     function editarAnuncio(id){
@@ -163,62 +189,62 @@ function ProfileLayout({ children }) {
 
     return (
 
-<div className="profile-layout">
+    <div className="profile-layout">
 
-    <Sidebar />
+       <Sidebar />
 
-    <main className="profile-content">
+        <main className="profile-content">
 
-        <TopBar />
+           <TopBar />
 
-        <UserCard />
+           <UserCard />
 
-        <StatsHeader
-            total={total}
-            ativos={ativos}
-            destaques={destaques}
-            creditos={0}
-        />
+           <StatsHeader
+               total={total}
+               ativos={ativos}
+               destaques={destaques}
+               creditos={creditos}
+           />
 
-        <section className="profile-section">
+           <section className="profile-section">
 
-            {children}
+               {children}
 
-            {
+               {
 
-                loading ?
+                  loading ?
 
-                <p>Carregando...</p>
+                   <p>Carregando...</p>
 
-                :
+                   :
 
-                anuncios.length === 0 ?
+                   anuncios.length === 0 ?
 
-                <EmptyState />
+                   <EmptyState />
 
-                :
+                   :
 
-                anuncios.map((anuncio)=>(
+                   anuncios.map((anuncio)=>(
 
-                    <AdManagerCard
-                        key={anuncio.id}
-                        anuncio={anuncio}
-                        onEdit={editarAnuncio}
-                        onDelete={excluirAnuncio}
-                        onToggleDestaque={toggleDestaque}
-                    />
+                      <AdManagerCard
+                           key={anuncio.id}
+                           anuncio={anuncio}
+                           onEdit={editarAnuncio}
+                           onDelete={excluirAnuncio}
+                           onToggleDestaque={toggleDestaque}
+                       />
 
-                ))
+                   ))
 
-            }
+               }
 
-        </section>
+           </section>
 
-    </main>
+       </main>
 
-</div>
+   </div>
 
-);
+  );
 
 }
 

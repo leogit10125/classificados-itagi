@@ -24,6 +24,7 @@ function Anunciar() {
   const [creditInfo, setCreditInfo] = useState(null);
   const [showPacotes, setShowPacotes] = useState(false);
   const [pacotes, setPacotes] = useState([]);
+  const [mensagemPagamento, setMensagemPagamento] = useState(null);
 
   // Lista completa de cidades da região e povoados de Itagi
   const localizacoes = [
@@ -146,7 +147,37 @@ function Anunciar() {
   };
 
   useEffect(() => {
-    carregarCreditos();
+    const parametros = new URLSearchParams(window.location.search);
+    const retorno = parametros.get('pagamento');
+
+    const mensagens = {
+      sucesso: {
+        tipo: 'sucesso',
+        texto: 'Retorno recebido do Mercado Pago. Estamos aguardando a confirmação do pagamento para atualizar seus créditos.'
+      },
+      pendente: {
+        tipo: 'pendente',
+        texto: 'Seu pagamento está pendente. Assim que o Mercado Pago confirmar, seus créditos serão atualizados.'
+      },
+      falha: {
+        tipo: 'falha',
+        texto: 'O pagamento não foi concluído. Você pode tentar novamente.'
+      }
+    };
+
+    if (retorno && mensagens[retorno]) {
+      setMensagemPagamento(mensagens[retorno]);
+      carregarCreditos();
+
+      // Remove o parâmetro da URL sem recarregar a página.
+      window.history.replaceState(
+        {},
+        document.title,
+        window.location.pathname + window.location.hash
+      );
+    } else {
+      carregarCreditos();
+    }
   }, []);
 
   // Upload inteligente: permite adicionar fotos aos poucos até o limite de 5
@@ -296,6 +327,16 @@ function Anunciar() {
   return (
     <div className="anunciar-container">
       <h2 className="anunciar-title">Criar Novo Anúncio</h2>
+
+      {mensagemPagamento && (
+        <div
+          className={`pagamento-retorno pagamento-${mensagemPagamento.tipo}`}
+          role="status"
+          aria-live="polite"
+        >
+          {mensagemPagamento.texto}
+        </div>
+      )}
       
       {/* EXIBIÇÃO DE CRÉDITOS + CARD AMARELO-ALARANJADO DE COMPRA */}
       {creditInfo && (

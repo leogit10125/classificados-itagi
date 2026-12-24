@@ -3,7 +3,13 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const authMiddleware = require('../middleware/auth');
-const { MercadoPagoConfig, Preference, Payment } = require('mercadopago');
+const {
+  MercadoPagoConfig,
+  Preference,
+  Payment,
+  WebhookSignatureValidator,
+  InvalidWebhookSignatureError
+} = require('mercadopago');
 
 // Inicializa o Mercado Pago com o token do .env
 const client = new MercadoPagoConfig({
@@ -42,6 +48,16 @@ router.post('/comprar', authMiddleware, async (req, res) => {
     const [userRows] = await db.query('SELECT id, nome, email FROM usuarios WHERE id = ?', [usuarioId]);
     const usuario = userRows[0];
 
+    if (!usuario) {
+      return res.status(404).json({ error: 'Usuário não encontrado' });
+    }
+
+    const emailUsuario = String(usuario.email || '').trim();
+
+    if (!emailUsuario || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailUsuario)) {
+      return res.status(422).json({ error: 'O cadastro precisa ter um e-mail válido' });
+    }
+
     // Registra intenção de pagamento como 'pendente' no MariaDB
     const [insertResult] = await db.query(
       `INSERT INTO pagamentos (usuario_id, plano, valor, status, metodo) 
@@ -67,9 +83,10 @@ router.post('/comprar', authMiddleware, async (req, res) => {
           }
         ],
         payer: {
-          email: usuario?.email || 'cliente@itagiclassificados.com',
+          email: emailUsuario,
           name: usuario?.nome || 'Cliente Itagi'
         },
+        external_reference: String(pagamentoIdInterno),
         metadata: {
           usuario_id: usuarioId,
           quantidade_creditos: pacote.quantidade,
@@ -85,62 +102,262 @@ router.post('/comprar', authMiddleware, async (req, res) => {
       }
     });
 
-    // Retorna a URL de checkout do Mercado Pago (onde tem Pix e Cartão)
+    // Confirma os dados retornados pelo Mercado Pago.
+    const preferenceId = String(resultado?.id || '').trim();
+    const checkoutUrl = String(resultado?.init_point || '').trim();
+
+    if (!preferenceId || !checkoutUrl) {
+      throw new Error('Mercado Pago retornou uma preferência incompleta.');
+    }
+
+    // Vincula a preferência ao pagamento interno pendente.
+    const [updateResult] = await db.query(
+      `UPDATE pagamentos
+       SET preference_id = ?
+       WHERE id = ?
+         AND usuario_id = ?
+         AND status = 'pendente'
+         AND metodo = 'mercadopago'
+         AND preference_id IS NULL`,
+      [preferenceId, pagamentoIdInterno, usuarioId]
+    );
+
+    if (updateResult.affectedRows !== 1) {
+      throw new Error('Não foi possível vincular a preferência ao pagamento interno.');
+    }
+
+    // Retorna a URL de checkout do Mercado Pago.
     res.json({
       success: true,
-      init_point: resultado.init_point
+      init_point: checkoutUrl
     });
 
   } catch (error) {
     console.error('❌ Erro ao criar pagamento no Mercado Pago:', error);
-    res.status(500).json({ error: 'Erro ao conectar ao Mercado Pago', details: error.message });
+    res.status(500).json({ error: 'Não foi possível iniciar o pagamento. Tente novamente.' });
   }
 });
 
 // 3. WEBHOOK AUTOMÁTICO (Mercado Pago avisa aqui quando o Pix foi pago!)
 router.post('/webhook', async (req, res) => {
+  let connection;
+
   try {
-    const { type, data } = req.body;
-    const paymentId = data?.id || req.query['data.id'] || req.query.id;
+    const tipo = req.query.type || req.body?.type;
 
-    // Só processa se for notificação de pagamento
-    // Se o pagamento foi aprovado (Pix confirmado ou Cartão aprovado)
-      if (paymentInfo.status === 'approved') {
-        const usuarioId = paymentInfo.metadata.usuario_id;
-        const creditos = paymentInfo.metadata.quantidade_creditos;
-        const pagamentoIdInterno = paymentInfo.metadata.pagamento_id_interno;
+    // Outros eventos não são processados por esta integração.
+    if (tipo !== 'payment') {
+      return res.sendStatus(200);
+    }
 
-        // 🛡️ TRAVA DE IDEMPOTÊNCIA: Verifica se este pagamento JÁ FOI PROCESSADO antes!
-        const [pagamentoRows] = await db.query(
-          'SELECT status FROM pagamentos WHERE id = ?',
-          [pagamentoIdInterno]
-        );
+    const secret = process.env.MP_WEBHOOK_SECRET;
 
-        if (pagamentoRows.length > 0 && pagamentoRows[0].status === 'pago') {
-          console.log(`⚠️ Pagamento #${paymentId} já foi processado anteriormente. Ignorando duplicata.`);
-          return res.sendStatus(200);
-        }
+    if (!secret) {
+      console.error('[WEBHOOK] MP_WEBHOOK_SECRET não configurada.');
+      return res.sendStatus(500);
+    }
 
-        // Se ainda estava pendente, atualiza para 'pago' e credita o usuário uma única vez:
-        await db.query(
-          `UPDATE pagamentos SET status = 'pago', transacao_id = ? WHERE id = ?`,
-          [paymentId, pagamentoIdInterno]
-        );
+    const paymentId = req.query['data.id'];
+    const xSignature = req.headers['x-signature'];
+    const xRequestId = req.headers['x-request-id'];
 
-        await db.query(
-          `UPDATE usuarios SET pacote_anuncios = pacote_anuncios + ? WHERE id = ?`,
-          [creditos, usuarioId]
-        );
+    if (!paymentId || !/^\d+$/.test(String(paymentId))) {
+      console.error('[WEBHOOK] ID de pagamento ausente ou inválido.');
+      return res.sendStatus(400);
+    }
 
-        console.log(`✅ Pagamento #${paymentId} aprovado! ${creditos} créditos adicionados ao usuário #${usuarioId}`);
+    // Valida a assinatura HMAC enviada pelo Mercado Pago.
+    try {
+      WebhookSignatureValidator.validate({
+        xSignature,
+        xRequestId,
+        dataId: paymentId,
+        secret,
+        toleranceSeconds: 300
+      });
+    } catch (error) {
+      if (error instanceof InvalidWebhookSignatureError) {
+        console.warn('[WEBHOOK] Assinatura inválida:', {
+          motivo: error.reason,
+          requestId: error.requestId
+        });
+        return res.sendStatus(401);
       }
 
-    // Mercado Pago exige resposta 200 para confirmar que recebemos a notificação
-    res.sendStatus(200);
+      throw error;
+    }
+
+    // Consulta a fonte oficial: API do Mercado Pago.
+    const paymentClient = new Payment(client);
+    const paymentInfo = await paymentClient.get({ id: paymentId });
+
+    if (String(paymentInfo.id) !== String(paymentId)) {
+      console.error('[WEBHOOK] ID retornado não corresponde à notificação.');
+      return res.sendStatus(200);
+    }
+
+    // Somente pagamentos aprovados em produção e em reais geram créditos.
+    if (
+      paymentInfo.status !== 'approved' ||
+      paymentInfo.live_mode !== true ||
+      paymentInfo.currency_id !== 'BRL'
+    ) {
+      return res.sendStatus(200);
+    }
+
+    const metadata = paymentInfo.metadata || {};
+
+    const numeroSeguro = valor => {
+      const numero = Number(valor);
+      return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+    };
+
+    const referenciaExterna = String(
+      paymentInfo.external_reference || ''
+    ).trim();
+
+    const idReferencia = numeroSeguro(referenciaExterna);
+    const idMetadata = numeroSeguro(metadata.pagamento_id_interno);
+    const usuarioId = numeroSeguro(metadata.usuario_id);
+    const creditosMetadata = numeroSeguro(metadata.quantidade_creditos);
+
+    // Os dois identificadores são obrigatórios e devem corresponder.
+    if (
+      !idReferencia ||
+      !idMetadata ||
+      idReferencia !== idMetadata ||
+      !usuarioId ||
+      !creditosMetadata
+    ) {
+      console.error('[WEBHOOK] Metadados ou referência inconsistentes.');
+      return res.sendStatus(200);
+    }
+
+    const pagamentoIdInterno = idReferencia;
+
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    // Bloqueia o registro durante a validação e o crédito.
+    const [pagamentoRows] = await connection.query(
+      `SELECT id, usuario_id, plano, valor, status, metodo, transacao_id
+       FROM pagamentos
+       WHERE id = ?
+       FOR UPDATE`,
+      [pagamentoIdInterno]
+    );
+
+    if (pagamentoRows.length === 0) {
+      await connection.rollback();
+      return res.sendStatus(200);
+    }
+
+    const pagamento = pagamentoRows[0];
+
+    // Confere se a notificação pertence exatamente à compra registrada.
+    const pacote = PACOTES_DISPONIVEIS.find(
+      item => item.nome === pagamento.plano
+    );
+
+    const valorBancoCentavos = Math.round(Number(pagamento.valor) * 100);
+    const valorMercadoPagoCentavos = Math.round(
+      Number(paymentInfo.transaction_amount) * 100
+    );
+
+    if (
+      pagamento.metodo !== 'mercadopago' ||
+      Number(pagamento.usuario_id) !== usuarioId ||
+      !pacote ||
+      pacote.quantidade !== creditosMetadata ||
+      !Number.isFinite(valorBancoCentavos) ||
+      !Number.isFinite(valorMercadoPagoCentavos) ||
+      valorBancoCentavos !== valorMercadoPagoCentavos
+    ) {
+      await connection.rollback();
+      console.error('[WEBHOOK] Divergência entre pagamento e registro interno.');
+      return res.sendStatus(200);
+    }
+
+    // Notificação repetida do mesmo pagamento: não credita novamente.
+    if (pagamento.status === 'pago') {
+      await connection.rollback();
+
+      if (String(pagamento.transacao_id) === String(paymentInfo.id)) {
+        return res.sendStatus(200);
+      }
+
+      console.error('[WEBHOOK] Registro já pago com outra transação.');
+      return res.sendStatus(200);
+    }
+
+    if (
+      pagamento.status !== 'pendente' ||
+      (pagamento.transacao_id &&
+        String(pagamento.transacao_id) !== String(paymentInfo.id))
+    ) {
+      await connection.rollback();
+      return res.sendStatus(200);
+    }
+
+    // Impede que a mesma transação seja vinculada a outro pagamento.
+    const [transacaoRows] = await connection.query(
+      'SELECT id FROM pagamentos WHERE transacao_id = ? AND id <> ?',
+      [String(paymentInfo.id), pagamentoIdInterno]
+    );
+
+    if (transacaoRows.length > 0) {
+      await connection.rollback();
+      console.error('[WEBHOOK] Transação já vinculada a outro registro.');
+      return res.sendStatus(200);
+    }
+
+    const [creditoResult] = await connection.query(
+      `UPDATE usuarios
+       SET pacote_anuncios = pacote_anuncios + ?
+       WHERE id = ?`,
+      [pacote.quantidade, usuarioId]
+    );
+
+    if (creditoResult.affectedRows !== 1) {
+      throw new Error('Usuário não encontrado para receber os créditos.');
+    }
+
+    const [pagamentoResult] = await connection.query(
+      `UPDATE pagamentos
+       SET status = 'pago', transacao_id = ?
+       WHERE id = ? AND status = 'pendente'`,
+      [String(paymentInfo.id), pagamentoIdInterno]
+    );
+
+    if (pagamentoResult.affectedRows !== 1) {
+      throw new Error('Não foi possível confirmar a atualização do pagamento.');
+    }
+
+    await connection.commit();
+
+    console.log(
+      `[WEBHOOK] Pagamento #${paymentInfo.id} aprovado. ` +
+      `${pacote.quantidade} créditos adicionados ao usuário #${usuarioId}.`
+    );
+
+    return res.sendStatus(200);
 
   } catch (error) {
-    console.error('❌ Erro no Webhook Mercado Pago:', error);
-    res.sendStatus(500);
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('[WEBHOOK] Erro no rollback:', rollbackError.message);
+      }
+    }
+
+    console.error('[WEBHOOK] Erro ao processar notificação:', error.message);
+    return res.sendStatus(500);
+
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 });
 

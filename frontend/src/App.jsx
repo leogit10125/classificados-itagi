@@ -32,6 +32,7 @@ import Destaques from "./pages/Destaques";
 import Blog from "./pages/Blog/Blog"
 import Post from "./pages/Blog/Post"
 import Categoria from "./pages/Blog/Categoria"
+import Admin from "./pages/Admin/Admin";
 
 function App() {
   return (
@@ -56,6 +57,7 @@ function App() {
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
         <Route path="/redefinir-senha" element={<RedefinirSenha />} />
         <Route path="/perfil" element={<Perfil />} />
+        <Route path="/admin" element={<Admin />} />
 
         <Route path="/sobre" element={<Sobre />} />
         <Route path="/politicas" element={<Politicas />} />
