@@ -6,6 +6,7 @@ import "./Menu.css"
 function Menu() {
   const [searchTerm, setSearchTerm] = useState("")
   const [isOpen, setIsOpen] = useState(false)
+  const [isAccountOpen, setIsAccountOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 900)
   const navigate = useNavigate()
 
@@ -80,7 +81,7 @@ const isAdmin = isLoggedIn && usuario.role === "admin"
               <div className="desktop-menu">
                 <Link to="/" className="active-link">Home</Link>
                 <Link to="/categorias">Categorias ▾</Link>
-                {isLoggedIn && <Link to="/meus-anuncios">Meus Anúncios</Link>}
+                {isLoggedIn && <Link to="/perfil">Meu Painel</Link>}
                 {isAdmin && <Link to="/admin">Administração</Link>}
                 <Link to="/sobre">Sobre ▾</Link>
                 <Link to="/contato">Contato</Link>
@@ -163,16 +164,30 @@ const isAdmin = isLoggedIn && usuario.role === "admin"
                   <Link to="/" onClick={closeMenu}>🏠 Início</Link>
                   {isLoggedIn ? (
                     <>
-                      <Link to="/perfil" onClick={closeMenu}>👤 Meu Painel</Link>
-                      {isAdmin && (
-                       <Link to="/admin" onClick={closeMenu}>
-                         Administração
-                       </Link>
+                      <button
+                        className="mobile-account-toggle"
+                        aria-expanded={isAccountOpen}
+                        onClick={() => setIsAccountOpen(!isAccountOpen)}
+                      >
+                        <span>👤 Meu Painel</span>
+                        <span>{isAccountOpen ? "−" : "+"}</span>
+                      </button>
+
+                      {isAccountOpen && (
+                        <div className="mobile-account-submenu">
+                          <Link to="/perfil" onClick={closeMenu}>Visão geral</Link>
+                          <Link to="/meus-anuncios" onClick={closeMenu}>Meus anúncios</Link>
+                          <Link to="/destaques" onClick={closeMenu}>Destaques</Link>
+                          <Link to="/favoritos" onClick={closeMenu}>Favoritos</Link>
+                          <Link to="/creditos" onClick={closeMenu}>Meus créditos</Link>
+                        </div>
                       )}
-                      <Link to="/meus-anuncios" onClick={closeMenu}>📱 Meus anúncios</Link>
-                      <Link to="/destaques" onClick={closeMenu}>⭐ Destaques</Link>
-                      <Link to="/favoritos" onClick={closeMenu}>❤️ Favoritos</Link>
-                      <Link to="/creditos" onClick={closeMenu}>💳 Créditos</Link>
+
+                      {isAdmin && (
+                        <Link to="/admin" onClick={closeMenu}>
+                          Administração
+                        </Link>
+                      )}
                       <Link className="mobile-anunciar-btn" to="/anunciar" onClick={closeMenu}>➕ Novo anúncio</Link>
                       <button className="mobile-logout-btn" onClick={handleLogout}>🚪 Sair da Conta</button>
                     </>

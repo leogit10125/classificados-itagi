@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const db = require('../config/db');
+const auth = require('../middleware/auth');
 
 // ---------------- CONFIGURAÇÃO DE EMAIL ----------------
 const emailConfigurado = Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
@@ -641,5 +642,78 @@ router.post(['/resetar-senha/:token', '/redefinir-senha/:token'], async (req, re
     res.status(500).json({ error: 'Erro interno ao redefinir a senha.' });
   }
 });
+
+
+
+// ==========================================
+// PERFIL DO USUÁRIO — TELEFONE E WHATSAPP
+// ==========================================
+
+router.get('/perfil', auth, async (req, res) => {
+  try {
+    const [usuarios] = await db.query(
+      `SELECT id, nome, email, telefone, whatsapp_publico
+       FROM usuarios
+       WHERE id = ?`,
+      [req.usuario.id]
+    );
+
+    if (!usuarios.length) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    return res.json(usuarios[0]);
+
+  } catch (error) {
+    console.error('Erro ao carregar perfil:', error.message);
+    return res.status(500).json({ error: 'Não foi possível carregar o perfil.' });
+  }
+});
+
+router.patch('/perfil', auth, async (req, res) => {
+  try {
+    const telefone = String(req.body.telefone || '').trim();
+    const autorizacao = req.body.whatsapp_publico;
+
+    if (telefone.length > 20) {
+      return res.status(400).json({ error: 'Telefone excede o limite permitido.' });
+    }
+
+    if (![true, false, 0, 1].includes(autorizacao)) {
+      return res.status(400).json({ error: 'Autorização de WhatsApp inválida.' });
+    }
+
+    const digitos = telefone.replace(/\D/g, '');
+
+    if (telefone && ![10, 11, 12, 13].includes(digitos.length)) {
+      return res.status(400).json({
+        error: 'Informe um telefone válido com DDD.'
+      });
+    }
+
+    if (Number(autorizacao) === 1 && !telefone) {
+      return res.status(400).json({
+        error: 'Informe seu telefone antes de autorizar a divulgação.'
+      });
+    }
+
+    await db.query(
+      `UPDATE usuarios
+       SET telefone = ?, whatsapp_publico = ?
+       WHERE id = ?`,
+      [telefone || null, Number(autorizacao), req.usuario.id]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Configurações de contato atualizadas.'
+    });
+
+  } catch (error) {
+    console.error('Erro ao atualizar perfil:', error.message);
+    return res.status(500).json({ error: 'Não foi possível atualizar o perfil.' });
+  }
+});
+
 
 module.exports = router;

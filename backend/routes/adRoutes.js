@@ -682,85 +682,173 @@ router.post(
     "/:id/destaque",
     authMiddleware,
     async (req, res) => {
+        let connection;
+        let transacaoIniciada = false;
+        let transacaoConfirmada = false;
+
         try {
             const { id } = req.params;
             const usuarioId = req.usuario.id;
 
-            // 1. Verificar se o anúncio pertence ao usuário
-            const [rows] = await db.query(
-                `SELECT * FROM anuncios WHERE id = ? AND usuario_id = ?`,
+            connection = await db.getConnection();
+
+            await connection.beginTransaction();
+            transacaoIniciada = true;
+
+            // 1. Bloquear o anúncio para evitar destaques simultâneos.
+            const [anuncios] = await connection.query(
+                `SELECT id, destaque
+                 FROM anuncios
+                 WHERE id = ? AND usuario_id = ?
+                 FOR UPDATE`,
                 [id, usuarioId]
             );
 
-            if (!rows.length) {
-                return res.status(404).json({
-                    error: "Anúncio não encontrado."
-                });
+            if (!anuncios.length) {
+                const erro = new Error("Anúncio não encontrado.");
+                erro.code = "ANUNCIO_NAO_ENCONTRADO";
+                throw erro;
             }
 
-            const anuncio = rows[0];
-
-            if (anuncio.destaque === 1) {
-                return res.status(400).json({
-                    error: "Este anúncio já está em destaque!"
-                });
+            if (Number(anuncios[0].destaque) === 1) {
+                const erro = new Error("Este anúncio já está em destaque.");
+                erro.code = "ANUNCIO_JA_DESTACADO";
+                throw erro;
             }
 
-            // 2. Verificar se o usuário possui créditos pagos disponíveis
-            const [userRows] = await db.query(
-                `SELECT id, pacote_anuncios, anuncios_pagos FROM usuarios WHERE id = ?`,
+            // 2. Bloquear a conta e consultar os três tipos de crédito.
+            const [usuarios] = await connection.query(
+                `SELECT
+                    id,
+                    anuncios_gratuitos_restantes,
+                    pacote_anuncios,
+                    anuncios_pagos
+                 FROM usuarios
+                 WHERE id = ?
+                 FOR UPDATE`,
                 [usuarioId]
             );
-            const usuario = userRows[0];
-            const creditosDisponiveis = (usuario?.pacote_anuncios || 0) + (usuario?.anuncios_pagos || 0);
 
-            // ❌ SE NÃO TEM CRÉDITOS: Bloqueia e avisa que precisa comprar!
-            if (creditosDisponiveis <= 0) {
-                return res.status(402).json({
-                    error: "Você não possui créditos para destacar este anúncio. Adquira um pacote de créditos para ativar o Destaque!",
-                    precisaCreditos: true
-                });
+            if (!usuarios.length) {
+                const erro = new Error("Usuário não encontrado.");
+                erro.code = "USUARIO_NAO_ENCONTRADO";
+                throw erro;
             }
 
-            // 3. Descontar 1 crédito da conta do usuário
-            if (usuario.pacote_anuncios > 0) {
-                await db.query(
-                    `UPDATE usuarios SET pacote_anuncios = pacote_anuncios - 1 WHERE id = ?`,
-                    [usuarioId]
-                );
-            } else if (usuario.anuncios_pagos > 0) {
-                await db.query(
-                    `UPDATE usuarios SET anuncios_pagos = anuncios_pagos - 1 WHERE id = ?`,
-                    [usuarioId]
-                );
+            const usuario = usuarios[0];
+
+            const gratuitos = Number(usuario.anuncios_gratuitos_restantes) || 0;
+            const creditosPacote = Number(usuario.pacote_anuncios) || 0;
+            const creditosAvulsos = Number(usuario.anuncios_pagos) || 0;
+
+            // 3. Prioridade: gratuito, pacote e avulso.
+            let colunaCredito;
+            let tipoCredito;
+
+            if (gratuitos > 0) {
+                colunaCredito = "anuncios_gratuitos_restantes";
+                tipoCredito = "gratuito";
+            } else if (creditosPacote > 0) {
+                colunaCredito = "pacote_anuncios";
+                tipoCredito = "pacote";
+            } else if (creditosAvulsos > 0) {
+                colunaCredito = "anuncios_pagos";
+                tipoCredito = "avulso";
+            } else {
+                const erro = new Error("Você não possui créditos disponíveis.");
+                erro.code = "SEM_CREDITOS";
+                throw erro;
             }
 
-            // 4. Promover o anúncio para destaque no banco
-            await db.query(
-                `UPDATE anuncios SET destaque = 1 WHERE id = ?`,
-                [id]
+            // 4. Debitar exatamente um crédito.
+            const [debito] = await connection.query(
+                `UPDATE usuarios
+                 SET ${colunaCredito} = ${colunaCredito} - 1
+                 WHERE id = ? AND ${colunaCredito} > 0`,
+                [usuarioId]
             );
 
-            // 5. Registrar histórico no financeiro
-            await db.query(
-                `INSERT INTO pagamentos (usuario_id, plano, valor, status, metodo) 
+            if (debito.affectedRows !== 1) {
+                const erro = new Error("Não foi possível confirmar o débito.");
+                erro.code = "FALHA_DEBITO";
+                throw erro;
+            }
+
+            // 5. Ativar o destaque.
+            const [atualizacao] = await connection.query(
+                `UPDATE anuncios
+                 SET destaque = 1
+                 WHERE id = ? AND usuario_id = ?
+                   AND (destaque IS NULL OR destaque = 0)`,
+                [id, usuarioId]
+            );
+
+            if (atualizacao.affectedRows !== 1) {
+                const erro = new Error("Não foi possível ativar o destaque.");
+                erro.code = "FALHA_ATIVACAO";
+                throw erro;
+            }
+
+            // 6. Registrar a operação no histórico financeiro.
+            await connection.query(
+                `INSERT INTO pagamentos
+                    (usuario_id, plano, valor, status, metodo)
                  VALUES (?, 'destaque_anuncio', 0, 'pago', 'credito_saldo')`,
                 [usuarioId]
             );
 
-            res.json({
+            // 7. Confirmar todas as operações juntas.
+            await connection.commit();
+            transacaoConfirmada = true;
+
+            return res.json({
                 success: true,
-                message: "🌟 Anúncio promovido para destaque com sucesso! 1 crédito foi utilizado."
+                message: "Anúncio promovido para destaque com sucesso! 1 crédito foi utilizado.",
+                creditoUtilizado: tipoCredito
             });
 
         } catch (err) {
-            console.error("❌ Erro ao destacar anúncio:", err);
-            res.status(500).json({
+            if (connection && transacaoIniciada && !transacaoConfirmada) {
+                try {
+                    await connection.rollback();
+                } catch (erroRollback) {
+                    console.error("Falha no rollback do destaque:", erroRollback.message);
+                }
+            }
+
+            if (err.code === "ANUNCIO_NAO_ENCONTRADO") {
+                return res.status(404).json({ error: err.message });
+            }
+
+            if (err.code === "ANUNCIO_JA_DESTACADO") {
+                return res.status(400).json({ error: err.message });
+            }
+
+            if (err.code === "USUARIO_NAO_ENCONTRADO") {
+                return res.status(404).json({ error: err.message });
+            }
+
+            if (err.code === "SEM_CREDITOS") {
+                return res.status(402).json({
+                    error: "Você não possui créditos para destacar este anúncio.",
+                    precisaCreditos: true
+                });
+            }
+
+            console.error("Erro ao destacar anúncio:", err);
+
+            return res.status(500).json({
                 error: "Erro interno ao promover anúncio."
             });
+
+        } finally {
+            if (connection) {
+                connection.release();
+            }
         }
     }
 );
+
 /* ==========================================================
    EXCLUIR ANÚNCIO
 ========================================================== */

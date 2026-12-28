@@ -1,12 +1,8 @@
 import React, { useState } from "react";
-
 import { AuthAPI } from "../../api";
-
-import "./Auth.css";
+import "./Registro.css";
 
 function Registro() {
-
-
     const [form, setForm] = useState({
         nome: "",
         email: "",
@@ -14,7 +10,6 @@ function Registro() {
         senha: "",
         confirmarSenha: "",
         whatsapp_publico: false
-
     });
 
     const [loading, setLoading] = useState(false);
@@ -24,32 +19,25 @@ function Registro() {
     function handleChange(e) {
         const { name, value, type, checked } = e.target;
 
-        setForm({
-            ...form,
+        setForm(prev => ({
+            ...prev,
             [name]: type === "checkbox" ? checked : value
-        });
+        }));
     }
 
     async function handleSubmit(e) {
-
         e.preventDefault();
-
         setError("");
 
         if (form.senha !== form.confirmarSenha) {
-
             setError("As senhas não conferem.");
-
             return;
-
         }
 
         try {
-
             setLoading(true);
 
             await AuthAPI.registro({
-
                 nome: form.nome,
                 email: form.email,
                 telefone: form.telefone,
@@ -58,123 +46,194 @@ function Registro() {
             });
 
             setSuccess(true);
-
         } catch (err) {
-
             console.error(err);
-
-            setError(err.message);
-
+            setError(err.message || "Não foi possível realizar o cadastro.");
         } finally {
-
             setLoading(false);
-
         }
-
     }
 
     return (
+        <main className="registro-page">
+            <div className="registro-layout">
 
-        <div className="auth-container">
-
-            <div className="auth-card">
-
-                <h2>Criar Conta</h2>
-
-                {error &&
-
-                    <div className="error-message">
-
-                        {error}
-
+                <section className="registro-apresentacao">
+                    <div className="registro-marca">
+                        <span className="registro-marca-ponto" />
+                        ITAGI CLASSIFICADOS
                     </div>
 
-                }
-
-                {success && (
-                    <div className="success-message">
-                        Cadastro realizado! Enviamos um link de confirmação
-                        para seu e-mail. Abra a mensagem e confirme sua conta
-                        antes de entrar no sistema.
-                    </div>
-                )}
-
-                {!success && <form onSubmit={handleSubmit}>
-
-                    <input
-                        name="nome"
-                        placeholder="Nome"
-                        value={form.nome}
-                        onChange={handleChange}
-                        required
-                    />
-
-                    <input
-                        name="email"
-                        type="email"
-                        placeholder="Email"
-                        value={form.email}
-                        onChange={handleChange}
-                        required
-                    />
-
-                    <input
-                        name="telefone"
-                        placeholder="Telefone"
-                        value={form.telefone}
-                        onChange={handleChange}
-                    />
-                    <label className="whatsapp-consent">
-                        <input
-                            type="checkbox"
-                            name="whatsapp_publico"
-                            checked={form.whatsapp_publico}
-                            onChange={handleChange}
-                        />
-                         <span>
-                             Autorizo exibir meu telefone nos meus anúncios para contato
-                             pelo WhatsApp. Outros usuários poderão ver esse número.
+                    <div className="registro-apresentacao-texto">
+                        <span className="registro-etiqueta">
+                            SEJA BEM-VINDO
                         </span>
-                    </label>
 
-                    <input
-                        name="senha"
-                        type="password"
-                        placeholder="Senha"
-                        value={form.senha}
-                        onChange={handleChange}
-                        minLength={8}
-                        required
-                    />
+                        <h1>
+                            Boas oportunidades começam por aqui.
+                        </h1>
 
-                    <input
-                        name="confirmarSenha"
-                        type="password"
-                        placeholder="Confirmar senha"
-                        value={form.confirmarSenha}
-                        onChange={handleChange}
-                        required
-                    />
+                        <p>
+                            Crie sua conta e anuncie, encontre produtos
+                            e negocie com pessoas da nossa região.
+                        </p>
+                    </div>
 
-                    <button
-                        className="auth-button"
-                        disabled={loading}
-                    >
+                    <div className="registro-apresentacao-rodape">
+                        Seu espaço para comprar e vender em Itagi.
+                    </div>
+                </section>
 
-                        {loading
-                            ? "Cadastrando..."
-                            : "Cadastrar"}
+                <section className="registro-formulario">
+                    <header className="registro-cabecalho">
+                        <span className="registro-etiqueta">
+                            CADASTRO GRATUITO
+                        </span>
 
-                    </button>
+                        <h2>Crie sua conta</h2>
 
-                </form>}
+                        <p>
+                            Preencha seus dados para começar.
+                        </p>
+                    </header>
 
+                    {error && (
+                        <div className="registro-mensagem erro" role="alert">
+                            {error}
+                        </div>
+                    )}
+
+                    {success && (
+                        <div className="registro-mensagem sucesso" role="status">
+                            <strong>Cadastro realizado!</strong>
+                            <p>
+                                Enviamos um link de confirmação para seu
+                                e-mail. Abra a mensagem e confirme sua conta
+                                antes de entrar no sistema.
+                            </p>
+                        </div>
+                    )}
+
+                    {!success && (
+                        <form onSubmit={handleSubmit} className="registro-form">
+
+                            <div className="registro-campo">
+                                <label htmlFor="registro-nome">
+                                    Nome completo
+                                </label>
+                                <input
+                                    id="registro-nome"
+                                    name="nome"
+                                    type="text"
+                                    placeholder="Digite seu nome"
+                                    value={form.nome}
+                                    onChange={handleChange}
+                                    autoComplete="name"
+                                    required
+                                />
+                            </div>
+
+                            <div className="registro-campo">
+                                <label htmlFor="registro-email">
+                                    E-mail
+                                </label>
+                                <input
+                                    id="registro-email"
+                                    name="email"
+                                    type="email"
+                                    placeholder="voce@exemplo.com"
+                                    value={form.email}
+                                    onChange={handleChange}
+                                    autoComplete="email"
+                                    required
+                                />
+                            </div>
+
+                            <div className="registro-campo">
+                                <label htmlFor="registro-telefone">
+                                    Telefone
+                                    <span> (opcional)</span>
+                                </label>
+                                <input
+                                    id="registro-telefone"
+                                    name="telefone"
+                                    type="tel"
+                                    placeholder="(73) 99999-9999"
+                                    value={form.telefone}
+                                    onChange={handleChange}
+                                    autoComplete="tel"
+                                />
+                            </div>
+
+                            <label className="registro-consentimento">
+                                <input
+                                    type="checkbox"
+                                    name="whatsapp_publico"
+                                    checked={form.whatsapp_publico}
+                                    onChange={handleChange}
+                                />
+                                <span>
+                                    <strong>Contato pelo WhatsApp</strong>
+                                    <small>
+                                        Autorizo exibir meu telefone nos meus
+                                        anúncios para que interessados possam
+                                        entrar em contato. Outros usuários
+                                        poderão ver esse número.
+                                    </small>
+                                </span>
+                            </label>
+
+                            <div className="registro-campo">
+                                <label htmlFor="registro-senha">
+                                    Senha
+                                </label>
+                                <input
+                                    id="registro-senha"
+                                    name="senha"
+                                    type="password"
+                                    placeholder="Mínimo de 8 caracteres"
+                                    value={form.senha}
+                                    onChange={handleChange}
+                                    autoComplete="new-password"
+                                    minLength={8}
+                                    required
+                                />
+                            </div>
+
+                            <div className="registro-campo">
+                                <label htmlFor="registro-confirmar-senha">
+                                    Confirmar senha
+                                </label>
+                                <input
+                                    id="registro-confirmar-senha"
+                                    name="confirmarSenha"
+                                    type="password"
+                                    placeholder="Digite a senha novamente"
+                                    value={form.confirmarSenha}
+                                    onChange={handleChange}
+                                    autoComplete="new-password"
+                                    required
+                                />
+                            </div>
+
+                            <button
+                                className="registro-botao"
+                                type="submit"
+                                disabled={loading}
+                            >
+                                {loading ? "Criando sua conta..." : "Criar minha conta"}
+                            </button>
+
+                            <p className="registro-seguranca">
+                                Seus dados são utilizados para criar e
+                                administrar sua conta.
+                            </p>
+                        </form>
+                    )}
+                </section>
             </div>
-
-        </div>
-
+        </main>
     );
-
 }
 
 export default Registro;

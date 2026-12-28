@@ -1,4 +1,4 @@
-.ad-actions{
+.ad-card-v2 .ad-actions{
 
     margin-top:18px;
 
@@ -54,7 +54,7 @@
 
 @media(max-width:768px){
 
-    .ad-actions{
+    .ad-card-v2 .ad-actions{
 
         opacity:1;
 

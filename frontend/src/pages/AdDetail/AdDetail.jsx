@@ -14,6 +14,7 @@ function AdDetail() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [imageError, setImageError] = useState(false);
+    const [imagemSelecionada, setImagemSelecionada] = useState(0);
 
     // Remove caracteres que não sejam números.
     const telefoneWhatsApp = (anuncio?.telefone || "").replace(/\D/g, "");
@@ -76,6 +77,7 @@ function AdDetail() {
                 setAnuncio(data);
                 setError(null);
                 setImageError(false);
+                setImagemSelecionada(0);
             } catch (err) {
                 console.error("Erro ao carregar anúncio:", err);
 
@@ -101,23 +103,27 @@ function AdDetail() {
         };
     }, [id]);
 
-    const getImagemUrl = () => {
-        if (imageError) return null;
+    const imagens = Array.isArray(anuncio?.imagens)
+        ? anuncio.imagens.filter(
+            (foto) => typeof foto === "string" && foto.trim() !== ""
+        )
+        : [];
 
-        if (
-            Array.isArray(anuncio?.imagens) &&
-            anuncio.imagens.length > 0
-        ) {
-            const foto = anuncio.imagens[0];
+    const imagemAtual = imagens[imagemSelecionada];
 
-            if (typeof foto !== "string") return null;
+    const imagemUrl = imageError || !imagemAtual
+        ? null
+        : imagemAtual.startsWith("http")
+            ? imagemAtual
+            : `${UPLOADS_URL}/${imagemAtual.replace(/^\/+/, "")}`;
 
-            return foto.startsWith("http")
-                ? foto
-                : `${UPLOADS_URL}/${foto.replace(/^\/+/, "")}`;
-        }
+    const navegarImagem = (direcao) => {
+        if (imagens.length < 2) return;
 
-        return null;
+        setImagemSelecionada((atual) =>
+            (atual + direcao + imagens.length) % imagens.length
+        );
+        setImageError(false);
     };
 
     const formatarPreco = (preco) =>
@@ -173,8 +179,6 @@ function AdDetail() {
         );
     }
 
-    const imagemUrl = getImagemUrl();
-
     return (
         <div className="ad-detail-container">
             <div className="ad-detail-card">
@@ -183,17 +187,82 @@ function AdDetail() {
                 </h1>
 
                 <div className="ad-detail-content">
-                    <div className="ad-detail-image">
-                        {imagemUrl ? (
-                            <img
-                                src={imagemUrl}
-                                alt={anuncio.titulo}
-                                onError={() => setImageError(true)}
-                            />
-                        ) : (
-                            <div className="no-image">
-                                <span>📸</span>
-                                <p>Sem imagem</p>
+                    <div className="ad-detail-gallery">
+                        <div className="ad-detail-image">
+                            {imagemUrl ? (
+                                <img
+                                    src={imagemUrl}
+                                    alt={`${anuncio.titulo} - foto ${imagemSelecionada + 1}`}
+                                    onError={() => setImageError(true)}
+                                />
+                            ) : (
+                                <div className="no-image">
+                                    <span>📸</span>
+                                    <p>
+                                        {imagens.length > 0
+                                            ? "Não foi possível carregar esta imagem"
+                                            : "Sem imagem"}
+                                    </p>
+                                </div>
+                            )}
+
+                            {imagens.length > 1 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        className="gallery-arrow gallery-prev"
+                                        onClick={() => navegarImagem(-1)}
+                                        aria-label="Imagem anterior"
+                                    >
+                                        &#8249;
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="gallery-arrow gallery-next"
+                                        onClick={() => navegarImagem(1)}
+                                        aria-label="Próxima imagem"
+                                    >
+                                        &#8250;
+                                    </button>
+
+                                    <span className="gallery-counter">
+                                        {imagemSelecionada + 1} / {imagens.length}
+                                    </span>
+                                </>
+                            )}
+                        </div>
+
+                        {imagens.length > 1 && (
+                            <div className="gallery-thumbnails">
+                                {imagens.map((foto, indice) => {
+                                    const url = foto.startsWith("http")
+                                        ? foto
+                                        : `${UPLOADS_URL}/${foto.replace(/^\/+/, "")}`;
+
+                                    return (
+                                        <button
+                                            type="button"
+                                            key={`${indice}-${foto}`}
+                                            className={`gallery-thumbnail ${
+                                                imagemSelecionada === indice
+                                                    ? "active"
+                                                    : ""
+                                            }`}
+                                            onClick={() => {
+                                                setImagemSelecionada(indice);
+                                                setImageError(false);
+                                            }}
+                                            aria-label={`Ver foto ${indice + 1}`}
+                                            aria-pressed={imagemSelecionada === indice}
+                                        >
+                                            <img
+                                                src={url}
+                                                alt={`Miniatura ${indice + 1}`}
+                                            />
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

@@ -1,0 +1,243 @@
+.credits-page {
+  width: min(1120px, calc(100% - 32px));
+  min-height: 55vh;
+  margin: 36px auto 64px;
+  color: #17243a;
+}
+
+.credits-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.credits-eyebrow {
+  color: #d97706;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.credits-header h1,
+.credits-section-heading h2 {
+  margin: 7px 0;
+  color: #051937;
+}
+
+.credits-header p,
+.credits-section-heading p {
+  margin: 0;
+  color: #64748b;
+}
+
+.credits-back-link {
+  color: #0753a5;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.credits-balance {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) 2fr;
+  gap: 24px;
+  padding: 26px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(5, 25, 55, 0.05);
+}
+
+.credits-total {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 24px 8px 4px;
+  border-right: 1px solid #e2e8f0;
+}
+
+.credits-total span,
+.credits-breakdown span {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.credits-total strong {
+  margin: 5px 0;
+  color: #051937;
+  font-size: 48px;
+  line-height: 1.1;
+}
+
+.credits-total small {
+  color: #64748b;
+}
+
+.credits-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 18px;
+}
+
+.credits-breakdown div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.credits-breakdown strong {
+  color: #051937;
+  font-size: 25px;
+}
+
+.credits-packages-section {
+  margin-top: 38px;
+}
+
+.credits-section-heading {
+  margin-bottom: 20px;
+}
+
+.credits-packages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px;
+}
+
+.credits-package-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+
+.credits-package-card:hover {
+  transform: translateY(-3px);
+  border-color: #f59e0b;
+  box-shadow: 0 8px 24px rgba(5, 25, 55, 0.08);
+}
+
+.credits-package-card h3 {
+  margin: 4px 0 14px;
+  color: #051937;
+}
+
+.credits-package-badge {
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #fff3cd;
+  color: #8a5a00;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.credits-package-quantity {
+  color: #051937;
+  font-size: 38px;
+}
+
+.credits-package-unit {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.credits-package-price {
+  margin: 16px 0;
+  color: #176b3a;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.credits-buy-button,
+.credits-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #f59e0b;
+  color: #17243a;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.credits-buy-button {
+  width: 100%;
+  margin-top: auto;
+}
+
+.credits-buy-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.credits-loading {
+  padding: 20px 0;
+  color: #64748b;
+}
+
+.credits-error {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-left: 4px solid #dc2626;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.credits-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.credits-empty h1,
+.credits-empty p {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .credits-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .credits-balance {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 20px;
+  }
+
+  .credits-total {
+    padding: 0 0 18px;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .credits-breakdown {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .credits-breakdown div {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

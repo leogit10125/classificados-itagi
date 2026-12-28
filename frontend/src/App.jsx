@@ -15,6 +15,7 @@ import CategoriesPage from "./pages/Categories";
 import ComoAnunciar from "./pages/ComoAnunciar/ComoAnunciar";
 // Auth
 import Perfil from "./pages/Perfil";
+import Creditos from "./pages/Creditos/Creditos";
 import Login from "./pages/Auth/Login"
 import Registro from "./pages/Auth/Registro"
 import ConfirmarEmail from "./pages/Auth/ConfirmarEmail";
@@ -57,6 +58,7 @@ function App() {
         <Route path="/recuperar-senha" element={<RecuperarSenha />} />
         <Route path="/redefinir-senha" element={<RedefinirSenha />} />
         <Route path="/perfil" element={<Perfil />} />
+        <Route path="/creditos" element={<Creditos />} />
         <Route path="/admin" element={<Admin />} />
 
         <Route path="/sobre" element={<Sobre />} />

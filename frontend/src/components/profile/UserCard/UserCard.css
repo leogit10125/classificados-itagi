@@ -1,7 +1,7 @@
-
 .user-card {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 20px;
     padding: 24px;
     background: #ffffff;
@@ -22,6 +22,11 @@
     justify-content: center;
     font-size: 26px;
     font-weight: 700;
+}
+
+.user-info {
+    min-width: 180px;
+    flex: 1;
 }
 
 .user-info h3 {
@@ -47,6 +52,89 @@
     font-size: 12px;
 }
 
+.user-contact-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 280px;
+    max-width: 420px;
+    padding: 16px;
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.user-contact-form h4 {
+    margin: 0 0 4px;
+    color: #051937;
+    font-size: 16px;
+}
+
+.user-contact-form > label {
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.user-contact-form > input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #172b4d;
+    font-size: 14px;
+}
+
+.user-contact-form .whatsapp-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.whatsapp-consent input {
+    margin-top: 3px;
+    accent-color: #16a34a;
+}
+
+.contact-privacy {
+    margin: 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.user-contact-form button {
+    padding: 11px 16px;
+    border: 0;
+    border-radius: 7px;
+    background: #051937;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.user-contact-form button:hover {
+    background: #12366b;
+}
+
+.user-contact-form button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.contact-message {
+    margin: 0;
+    color: #166534;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
 @media (max-width: 480px) {
     .user-card {
         padding: 16px;
@@ -62,5 +150,10 @@
 
     .user-info h3 {
         font-size: 17px;
+    }
+
+    .user-contact-form {
+        flex-basis: 100%;
+        max-width: none;
     }
 }

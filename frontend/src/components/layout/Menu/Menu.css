@@ -775,3 +775,39 @@
     width: 88px;
   }
 }
+
+
+/* Menu da conta: opções agrupadas */
+.mobile-account-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobile-account-toggle:hover {
+  color: #051937;
+}
+
+.mobile-account-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px 12px;
+  padding: 8px 0 8px 14px;
+  border-left: 2px solid #e2e8f0;
+}
+
+.mobile-account-submenu a {
+  padding: 5px 0;
+  font-size: 14px;
+  color: #475569 !important;
+}
